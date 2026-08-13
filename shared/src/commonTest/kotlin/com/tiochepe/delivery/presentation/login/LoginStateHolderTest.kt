@@ -315,6 +315,48 @@ class LoginStateHolderTest {
     }
 
     @Test
+    fun usuarios_demo_ios_appetize_navegan_a_su_modulo() = runTest {
+        val cases = listOf(
+            DemoLogin("cliente.test@tiochepe.com", RolUsuario.CLIENTE, DemoModule.CLIENTE),
+            DemoLogin("recepcion.test@tiochepe.com", RolUsuario.RECEPCION, DemoModule.RECEPCION),
+            DemoLogin("cocina.test@tiochepe.com", RolUsuario.COCINA, DemoModule.COCINA),
+            DemoLogin("repartidor.test@tiochepe.com", RolUsuario.REPARTIDOR, DemoModule.REPARTIDOR),
+            DemoLogin("admin.test@tiochepe.com", RolUsuario.ADMIN, DemoModule.ADMINISTRADOR)
+        )
+
+        cases.forEach { demo ->
+            val holder = loginHolder(scope = this)
+            var navigation: DemoModule? = null
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                holder.effects.collect { effect ->
+                    if (effect is LoginEffect.NavigateToModule) navigation = effect.module
+                }
+            }
+
+            holder.onEvent(LoginEvent.EmailChanged(demo.email))
+            holder.onEvent(LoginEvent.PasswordChanged("TioChepe#2026"))
+            holder.onEvent(LoginEvent.Submit)
+            advanceUntilIdle()
+
+            val session = (holder.state.value.sessionState as SessionState.Authenticated).session
+            assertEquals(demo.role, session.rol)
+            assertEquals(demo.module, navigation)
+        }
+    }
+
+    @Test
+    fun usuarios_demo_ios_appetize_rechazan_contrasena_distinta() = runTest {
+        val holder = loginHolder(scope = this)
+
+        holder.onEvent(LoginEvent.EmailChanged("recepcion.test@tiochepe.com"))
+        holder.onEvent(LoginEvent.PasswordChanged("123456"))
+        holder.onEvent(LoginEvent.Submit)
+        advanceUntilIdle()
+
+        assertError(holder, AppError.InvalidCredentials)
+    }
+
+    @Test
     fun sesion_registrada_navega_al_cliente() = runTest {
         val holder = loginHolder(scope = this)
         var navigation: DemoModule? = null
@@ -448,4 +490,10 @@ class LoginStateHolderTest {
         assertTrue(holder.state.value.sessionState is SessionState.Unauthenticated)
         assertEquals("", holder.state.value.password)
     }
+
+    private data class DemoLogin(
+        val email: String,
+        val role: RolUsuario,
+        val module: DemoModule
+    )
 }

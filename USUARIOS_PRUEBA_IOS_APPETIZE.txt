@@ -1,0 +1,29 @@
+Usuarios de prueba para iOS/Appetize
+
+La version iOS usada en Appetize trabaja en modo demo/fake para evidencia de simulador.
+Android mantiene Firebase real y no usa estas credenciales demo.
+
+Cliente
+correo: cliente.test@tiochepe.com
+contrasena: TioChepe#2026
+rol: Cliente
+
+Recepcion
+correo: recepcion.test@tiochepe.com
+contrasena: TioChepe#2026
+rol: Recepcion
+
+Cocina
+correo: cocina.test@tiochepe.com
+contrasena: TioChepe#2026
+rol: Cocina
+
+Repartidor
+correo: repartidor.test@tiochepe.com
+contrasena: TioChepe#2026
+rol: Repartidor
+
+Administrador
+correo: admin.test@tiochepe.com
+contrasena: TioChepe#2026
+rol: Administrador

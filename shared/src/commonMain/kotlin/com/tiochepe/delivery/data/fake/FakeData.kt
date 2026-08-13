@@ -5,6 +5,8 @@ import com.tiochepe.delivery.domain.model.RolUsuario
 import com.tiochepe.delivery.domain.model.Usuario
 
 object FakeData {
+    const val APPETIZE_DEMO_PASSWORD = "TioChepe#2026"
+
     val productos = listOf(
         Producto("pollo-cuarto", "1/4 Pollo a la Brasa", "Con papas fritas, ensalada y cremas", 1500L, "Pollos", true),
         Producto("pollo-medio", "1/2 Pollo a la Brasa", "Con papas fritas, ensalada y cremas", 2800L, "Pollos", true),
@@ -15,10 +17,20 @@ object FakeData {
     )
 
     val usuarios = listOf(
-        Usuario("cliente-demo", "Cliente Demo", "cliente@demo.local", "999888777", RolUsuario.CLIENTE, true),
-        Usuario("recepcion-demo", "Recepción Demo", "recepcion@demo.local", null, RolUsuario.RECEPCION, true),
-        Usuario("cocina-demo", "Cocina Demo", "cocina@demo.local", null, RolUsuario.COCINA, true),
-        Usuario("repartidor-demo", "Repartidor Demo", "repartidor@demo.local", "988777666", RolUsuario.REPARTIDOR, true),
-        Usuario("admin-demo", "Administrador Demo", "admin@demo.local", null, RolUsuario.ADMIN, true)
+        Usuario("cliente-demo", "Cliente Appetize", "cliente.test@tiochepe.com", "999888777", RolUsuario.CLIENTE, true),
+        Usuario("recepcion-demo", "Recepcion Appetize", "recepcion.test@tiochepe.com", null, RolUsuario.RECEPCION, true),
+        Usuario("cocina-demo", "Cocina Appetize", "cocina.test@tiochepe.com", null, RolUsuario.COCINA, true),
+        Usuario("repartidor-demo", "Repartidor Appetize", "repartidor.test@tiochepe.com", "988777666", RolUsuario.REPARTIDOR, true),
+        Usuario("admin-demo", "Administrador Appetize", "admin.test@tiochepe.com", null, RolUsuario.ADMIN, true)
+    )
+
+    val credencialesDemo = mapOf(
+        ("cliente.test@tiochepe.com" to APPETIZE_DEMO_PASSWORD) to "cliente-demo",
+        ("recepcion.test@tiochepe.com" to APPETIZE_DEMO_PASSWORD) to "recepcion-demo",
+        ("cocina.test@tiochepe.com" to APPETIZE_DEMO_PASSWORD) to "cocina-demo",
+        ("repartidor.test@tiochepe.com" to APPETIZE_DEMO_PASSWORD) to "repartidor-demo",
+        ("admin.test@tiochepe.com" to APPETIZE_DEMO_PASSWORD) to "admin-demo",
+        ("cliente@demo.local" to "123456") to "cliente-demo",
+        ("admin@demo.local" to "123456") to "admin-demo"
     )
 }

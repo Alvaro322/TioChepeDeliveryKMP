@@ -88,9 +88,6 @@ class FakeAuthRepository(
     }
 
     private companion object {
-        val defaultCredentials = mapOf(
-            ("cliente@demo.local" to "123456") to "cliente-demo",
-            ("admin@demo.local" to "123456") to "admin-demo"
-        )
+        val defaultCredentials = FakeData.credencialesDemo
     }
 }
