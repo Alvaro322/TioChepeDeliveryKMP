@@ -1,0 +1,72 @@
+# Seguridad de datos del cliente
+
+## Datos personales manejados
+
+- Nombre del cliente.
+- Correo usado para autenticación.
+- Teléfono de contacto.
+- Dirección de entrega.
+- Referencia de entrega.
+- Método de pago.
+- Observación libre del cliente.
+- Historial del pedido y cambios de estado.
+
+## Finalidad
+
+Estos datos se usan solo para operar el pedido: identificar la sesión, registrar el perfil, confirmar la solicitud, preparar productos, entregar el pedido y auditar los cambios de estado.
+
+## Visibilidad por rol
+
+- Cliente: ve su perfil operativo y sus propios pedidos.
+- Recepción: ve teléfono, dirección y referencia porque confirma pedidos y puede necesitar contactar al cliente.
+- Cocina: no debe ver teléfono, dirección ni referencia; solo productos, cantidades y estado.
+- Repartidor: ve dirección y referencia porque entrega el pedido.
+- Administrador: ve resumen, productos, estados e historial resumido; no ve contraseñas, tokens ni datos internos.
+
+## Protección aplicada en la app
+
+- La UI no muestra UID, tokens, rutas internas ni errores crudos de Firebase.
+- Los errores se convierten a mensajes amigables en español mediante `AppError.toUserMessage()`.
+- No hay llamadas de logging técnico (`Log`, `println`, `printStackTrace`, `Timber`) en el código principal revisado.
+- El cierre de sesión limpia estados visibles de módulos, carrito, dirección y referencia.
+- El cliente consulta pedidos mediante el usuario autenticado de Firebase Auth en Android.
+- Cocina y Admin reciben modelos de pantalla sin teléfono, dirección ni referencia.
+- La observación libre se documenta como dato potencialmente sensible si el cliente escribe dirección o teléfono dentro del texto.
+- Las contraseñas solo viven como estado transitorio de formulario y se limpian después de login, registro, error o cierre.
+
+## Protección esperada con Firebase Auth
+
+- Firebase Auth identifica al usuario real.
+- Android obtiene internamente el UID y no lo pide por pantalla.
+- El rol visual se lee desde `usuarios/{uid}` para navegación, pero no debe ser la única autorización real.
+
+## Protección esperada con Firestore Rules
+
+- El cliente solo debe leer pedidos donde `clienteId == request.auth.uid`.
+- Los roles operativos deben estar validados por servidor o reglas, no por datos enviados desde la app.
+- Las reglas deben impedir que el cliente cambie precios, estados o datos de otros pedidos.
+- Las reglas deben impedir escritura directa en historial excepto por flujos permitidos.
+
+## Datos que no se guardan
+
+- Contraseñas persistidas.
+- Tokens.
+- Claves privadas.
+- Cuentas de servicio.
+- Datos internos de Firebase.
+
+## Limitaciones actuales
+
+- No hay custom claims implementados.
+- No hay Cloud Functions para validar precios y transiciones en servidor.
+- No hay App Check.
+- Los datos de entrega siguen dentro del documento principal del pedido, por lo que la separación por campo depende de reglas y de la UI.
+
+## Mejoras futuras
+
+- Mover datos sensibles a `pedidos/{pedidoId}/datosEntrega/{docId}`.
+- Usar custom claims para roles reales.
+- Validar creación y cambios de estado con Cloud Functions.
+- Activar App Check.
+- Probar reglas con Firebase Emulator Suite.
+- Definir retención y eliminación segura de pedidos antiguos.

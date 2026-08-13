@@ -1,0 +1,68 @@
+{
+  "project_info": {
+    "project_number": "158051624460",
+    "project_id": "tiochepedelivery",
+    "storage_bucket": "tiochepedelivery.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:158051624460:android:c9748bfb9c26062983f029",
+        "android_client_info": {
+          "package_name": "com.example.tiochepedelivery"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "158051624460-oolb3e04iqbtnvi2etcgm3hr9n8lmh9e.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCu6VKRpfvlWnyHh_9So3Sef-B9U_HP2cA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "158051624460-oolb3e04iqbtnvi2etcgm3hr9n8lmh9e.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:158051624460:android:e3eb9762e27bc20183f029",
+        "android_client_info": {
+          "package_name": "com.tiochepe.delivery"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "158051624460-oolb3e04iqbtnvi2etcgm3hr9n8lmh9e.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCu6VKRpfvlWnyHh_9So3Sef-B9U_HP2cA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "158051624460-oolb3e04iqbtnvi2etcgm3hr9n8lmh9e.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

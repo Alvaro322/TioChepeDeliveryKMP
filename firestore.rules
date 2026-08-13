@@ -1,0 +1,279 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/usuarios/$(uid);
+    }
+
+    function hasProfile() {
+      return signedIn() && exists(userPath(request.auth.uid));
+    }
+
+    function profile() {
+      return get(userPath(request.auth.uid)).data;
+    }
+
+    function validRoleValue(value) {
+      return value in ["cliente", "recepcion", "cocina", "repartidor", "admin"];
+    }
+
+    function isActive() {
+      return hasProfile() &&
+        profile().estado == "activo" &&
+        validRoleValue(profile().rolVisual);
+    }
+
+    function role() {
+      return profile().rolVisual;
+    }
+
+    function hasRole(value) {
+      return isActive() && role() == value;
+    }
+
+    function hasAnyRole(values) {
+      return isActive() && role() in values;
+    }
+
+    function validOrderStatus(value) {
+      return value in ["recibido", "confirmado", "en_preparacion", "listo_entrega", "en_camino", "entregado", "cancelado"];
+    }
+
+    function validPayment(value) {
+      return value in ["efectivo", "yape", "plin"];
+    }
+
+    function orderPath(orderId) {
+      return /databases/$(database)/documents/pedidos/$(orderId);
+    }
+
+    function orderData(orderId) {
+      return get(orderPath(orderId)).data;
+    }
+
+    function orderDataAfter(orderId) {
+      return getAfter(orderPath(orderId)).data;
+    }
+
+    function canReadOrder(order) {
+      return isActive() && (
+        (role() == "cliente" && order.clienteId == request.auth.uid) ||
+        (role() == "recepcion" && order.estado == "recibido") ||
+        (role() == "cocina" && order.estado in ["confirmado", "en_preparacion"]) ||
+        (role() == "repartidor" && (
+          order.estado == "listo_entrega" ||
+          (order.estado == "en_camino" && order.repartidorId == request.auth.uid)
+        )) ||
+        role() == "admin"
+      );
+    }
+
+    function validTransition(fromStatus, toStatus) {
+      return (fromStatus == "recibido" && toStatus in ["confirmado", "cancelado"]) ||
+        (fromStatus == "confirmado" && toStatus == "en_preparacion") ||
+        (fromStatus == "en_preparacion" && toStatus == "listo_entrega") ||
+        (fromStatus == "listo_entrega" && toStatus == "en_camino") ||
+        (fromStatus == "en_camino" && toStatus == "entregado");
+    }
+
+    function roleCanMoveTo(toStatus) {
+      return (role() == "recepcion" && toStatus in ["confirmado", "cancelado"]) ||
+        (role() == "cocina" && toStatus in ["en_preparacion", "listo_entrega"]) ||
+        (role() == "repartidor" && toStatus in ["en_camino", "entregado"]);
+    }
+
+    function driverUnassigned() {
+      return !resource.data.keys().hasAny(["repartidorId"]) ||
+        resource.data.repartidorId == "" ||
+        resource.data.repartidorId == null;
+    }
+
+    function validDriverTake(affected) {
+      return request.resource.data.estado == "en_camino" &&
+        resource.data.estado == "listo_entrega" &&
+        driverUnassigned() &&
+        request.resource.data.repartidorId == request.auth.uid &&
+        request.resource.data.repartidorNombre is string &&
+        request.resource.data.repartidorNombre.size() > 0 &&
+        request.resource.data.fechaAsignacion == request.time &&
+        request.resource.data.fechaActualizacion == request.time &&
+        affected.hasOnly([
+          "estado",
+          "fechaActualizacion",
+          "repartidorId",
+          "repartidorNombre",
+          "fechaAsignacion"
+        ]) &&
+        affected.hasAll([
+          "estado",
+          "fechaActualizacion",
+          "repartidorId",
+          "repartidorNombre",
+          "fechaAsignacion"
+        ]);
+    }
+
+    function validDriverDelivery(affected) {
+      return request.resource.data.estado == "entregado" &&
+        resource.data.estado == "en_camino" &&
+        resource.data.repartidorId == request.auth.uid &&
+        request.resource.data.repartidorId == resource.data.repartidorId &&
+        request.resource.data.repartidorNombre == resource.data.repartidorNombre &&
+        request.resource.data.fechaActualizacion == request.time &&
+        affected.hasOnly(["estado", "fechaActualizacion"]);
+    }
+
+    function validOperationalStatusUpdate(affected) {
+      return request.resource.data.estado in ["confirmado", "cancelado", "en_preparacion", "listo_entrega"] &&
+        request.resource.data.fechaActualizacion == request.time &&
+        affected.hasOnly(["estado", "fechaActualizacion"]);
+    }
+
+    function validInitialHistory(orderId) {
+      return hasRole("cliente") &&
+        orderDataAfter(orderId).clienteId == request.auth.uid &&
+        request.resource.data.estadoAnterior == "" &&
+        request.resource.data.estadoNuevo == "recibido";
+    }
+
+    function validTransitionHistory(orderId) {
+      return validTransition(orderData(orderId).estado, orderDataAfter(orderId).estado) &&
+        request.resource.data.estadoAnterior == orderData(orderId).estado &&
+        request.resource.data.estadoNuevo == orderDataAfter(orderId).estado &&
+        roleCanMoveTo(request.resource.data.estadoNuevo);
+    }
+
+    function validOrderCreate() {
+      return hasRole("cliente") &&
+        request.resource.data.clienteId == request.auth.uid &&
+        request.resource.data.estado == "recibido" &&
+        request.resource.data.clienteNombre is string &&
+        request.resource.data.clienteTelefono is string &&
+        request.resource.data.direccion is string &&
+        request.resource.data.referencia is string &&
+        request.resource.data.totalCentimos is int &&
+        request.resource.data.totalCentimos > 0 &&
+        request.resource.data.deliveryCentimos is int &&
+        request.resource.data.deliveryCentimos >= 0 &&
+        request.resource.data.metodoPago is string &&
+        validPayment(request.resource.data.metodoPago) &&
+        request.resource.data.observacionCliente is string &&
+        request.resource.data.keys().hasOnly([
+          "clienteId",
+          "clienteNombre",
+          "clienteTelefono",
+          "direccion",
+          "referencia",
+          "estado",
+          "totalCentimos",
+          "deliveryCentimos",
+          "metodoPago",
+          "observacionCliente",
+          "fechaCreacion",
+          "fechaActualizacion"
+        ]);
+    }
+
+    function validOrderUpdate() {
+      let affected = request.resource.data.diff(resource.data).affectedKeys();
+      return isActive() &&
+        validTransition(resource.data.estado, request.resource.data.estado) &&
+        roleCanMoveTo(request.resource.data.estado) &&
+        affected.hasOnly([
+          "estado",
+          "fechaActualizacion",
+          "repartidorId",
+          "repartidorNombre",
+          "fechaAsignacion"
+        ]) &&
+        (
+          validDriverTake(affected) ||
+          validDriverDelivery(affected) ||
+          validOperationalStatusUpdate(affected)
+        );
+    }
+
+    match /usuarios/{uid} {
+      allow read: if signedIn() && uid == request.auth.uid;
+      allow create: if signedIn() &&
+        uid == request.auth.uid &&
+        request.resource.data.rolVisual == "cliente" &&
+        request.resource.data.estado == "activo" &&
+        request.resource.data.nombre is string &&
+        request.resource.data.correo is string &&
+        request.resource.data.telefono is string &&
+        request.resource.data.keys().hasOnly([
+          "nombre",
+          "correo",
+          "telefono",
+          "rolVisual",
+          "estado",
+          "fechaRegistro"
+        ]);
+      allow update: if signedIn() &&
+        uid == request.auth.uid &&
+        request.resource.data.rolVisual == resource.data.rolVisual &&
+        request.resource.data.estado == resource.data.estado &&
+        request.resource.data.diff(resource.data).changedKeys().hasOnly([
+          "nombre",
+          "correo",
+          "telefono"
+        ]);
+      allow delete: if false;
+    }
+
+    match /productos/{productoId} {
+      allow read: if isActive();
+      allow create, update, delete: if false;
+    }
+
+    match /pedidos/{pedidoId} {
+      allow read: if canReadOrder(resource.data);
+      allow create: if validOrderCreate();
+      allow update: if validOrderUpdate();
+      allow delete: if false;
+
+      match /items/{itemId} {
+        allow read: if canReadOrder(orderData(pedidoId));
+        allow create: if hasRole("cliente") &&
+          orderDataAfter(pedidoId).clienteId == request.auth.uid &&
+          request.resource.data.productoId is string &&
+          request.resource.data.nombre is string &&
+          request.resource.data.cantidad is int &&
+          request.resource.data.cantidad > 0 &&
+          request.resource.data.precioUnitarioCentimos is int &&
+          request.resource.data.precioUnitarioCentimos > 0 &&
+          request.resource.data.subtotalCentimos is int &&
+          request.resource.data.subtotalCentimos == request.resource.data.precioUnitarioCentimos * request.resource.data.cantidad;
+        allow update, delete: if false;
+      }
+
+      match /historialEstados/{historialId} {
+        allow read: if canReadOrder(orderData(pedidoId));
+        allow create: if isActive() &&
+          validOrderStatus(request.resource.data.estadoNuevo) &&
+          request.resource.data.usuarioId == request.auth.uid &&
+          request.resource.data.rolVisual == role() &&
+          (
+            validInitialHistory(pedidoId) ||
+            validTransitionHistory(pedidoId)
+          ) &&
+          request.resource.data.keys().hasOnly([
+            "estadoAnterior",
+            "estadoNuevo",
+            "usuarioId",
+            "usuarioNombre",
+            "rolVisual",
+            "fecha",
+            "observacion"
+          ]);
+        allow update, delete: if false;
+      }
+    }
+  }
+}

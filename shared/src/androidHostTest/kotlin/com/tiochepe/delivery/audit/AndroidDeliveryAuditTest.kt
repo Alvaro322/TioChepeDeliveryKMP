@@ -1,0 +1,340 @@
+package com.tiochepe.delivery.audit
+
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class AndroidDeliveryAuditTest {
+    @Test
+    fun android_manifest_no_declara_permisos_innecesarios() {
+        val manifest = projectRoot()
+            .resolve("androidApp")
+            .resolve("src")
+            .resolve("main")
+            .resolve("AndroidManifest.xml")
+            .readText()
+
+        val forbiddenPermissions = listOf(
+            "android.permission.CAMERA",
+            "android.permission.ACCESS_FINE_LOCATION",
+            "android.permission.ACCESS_COARSE_LOCATION",
+            "android.permission.READ_CONTACTS",
+            "android.permission.RECORD_AUDIO",
+            "android.permission.POST_NOTIFICATIONS",
+            "android.permission.BODY_SENSORS",
+            "android.permission.READ_EXTERNAL_STORAGE",
+            "android.permission.WRITE_EXTERNAL_STORAGE",
+            "android.permission.READ_MEDIA_IMAGES",
+            "android.permission.READ_MEDIA_VIDEO"
+        )
+
+        forbiddenPermissions.forEach { permission ->
+            assertFalse(manifest.contains(permission), "Permiso innecesario detectado: $permission")
+        }
+    }
+
+    @Test
+    fun android_manifest_no_declara_servicios_o_receptores_en_segundo_plano() {
+        val manifest = projectRoot()
+            .resolve("androidApp")
+            .resolve("src")
+            .resolve("main")
+            .resolve("AndroidManifest.xml")
+            .readText()
+
+        assertFalse(manifest.contains("<service"), "No se esperan servicios en segundo plano.")
+        assertFalse(manifest.contains("<receiver"), "No se esperan receptores para automatizacion en segundo plano.")
+    }
+
+    @Test
+    fun codigo_principal_no_imprime_logs_tecnicos() {
+        val roots = listOf(
+            projectRoot().resolve("shared/src/commonMain/kotlin"),
+            projectRoot().resolve("shared/src/androidMain/kotlin"),
+            projectRoot().resolve("androidApp/src/main/kotlin")
+        )
+        val forbiddenCalls = listOf("Log.", "println(", "printStackTrace", "Timber.")
+        val findings = roots
+            .flatMap { root -> root.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList() }
+            .flatMap { file ->
+                val text = file.readText()
+                forbiddenCalls.filter { call -> text.contains(call) }.map { call -> "${file.name}:$call" }
+            }
+
+        assertTrue(findings.isEmpty(), "No debe haber logs técnicos en código principal: $findings")
+    }
+
+    @Test
+    fun login_registro_y_header_usan_logo_compartido() {
+        val commonMain = projectRoot().resolve("shared/src/commonMain/kotlin/com/tiochepe/delivery/presentation")
+        val login = commonMain.resolve("login/LoginScreen.kt").readText()
+        val register = commonMain.resolve("register/RegisterScreen.kt").readText()
+        val header = commonMain.resolve("screen/ModuleLayout.kt").readText()
+
+        assertTrue(login.contains("TioChepeLogo("))
+        assertTrue(register.contains("TioChepeLogo("))
+        assertTrue(header.contains("TioChepeLogo("))
+    }
+
+    @Test
+    fun login_y_registro_no_muestran_textos_demo() {
+        val commonMain = projectRoot().resolve("shared/src/commonMain/kotlin/com/tiochepe/delivery/presentation")
+        val login = commonMain.resolve("login/LoginScreen.kt").readText().lowercase()
+        val register = commonMain.resolve("register/RegisterScreen.kt").readText().lowercase()
+        val forbidden = listOf("demo", "demostraci", "prototipo", "fake")
+
+        forbidden.forEach { word ->
+            assertFalse(login.contains(word), "Login contiene texto no final: $word")
+            assertFalse(register.contains(word), "Registro contiene texto no final: $word")
+        }
+    }
+
+    @Test
+    fun common_main_no_depende_de_android_ni_firebase() {
+        val root = projectRoot().resolve("shared/src/commonMain/kotlin")
+        val forbidden = listOf("android.", "com.google.firebase", "FirebaseAuth", "FirebaseFirestore")
+        val findings = root.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .flatMap { file ->
+                val text = file.readText()
+                forbidden.filter { text.contains(it) }.map { "${file.name}:$it" }
+            }
+            .toList()
+
+        assertTrue(findings.isEmpty(), "commonMain no debe depender de Android/Firebase: $findings")
+    }
+
+    @Test
+    fun no_existe_nombre_de_sesion_fijo_en_pantallas_reales() {
+        val fixedSessionName = "Al" + "varo"
+        val root = projectRoot().resolve("shared/src/commonMain/kotlin/com/tiochepe/delivery/presentation")
+        val findings = root.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .filter { file -> file.readText().contains(fixedSessionName) }
+            .map { it.name }
+            .toList()
+
+        assertTrue(findings.isEmpty(), "No debe quedar nombre fijo de sesion en UI: $findings")
+    }
+
+    @Test
+    fun pantallas_con_listas_potenciales_usan_lista_perezosa_acotada() {
+        val commonMain = projectRoot().resolve("shared/src/commonMain/kotlin/com/tiochepe/delivery/presentation")
+        val files = listOf(
+            commonMain.resolve("client/ClienteScreen.kt"),
+            commonMain.resolve("recepcion/RecepcionScreen.kt"),
+            commonMain.resolve("cocina/CocinaScreen.kt"),
+            commonMain.resolve("repartidor/RepartidorScreen.kt"),
+            commonMain.resolve("admin/AdministradorScreen.kt")
+        )
+
+        files.forEach { file ->
+            assertTrue(file.readText().contains("BoundedLazyList"), "${file.name} debe usar lista perezosa acotada")
+        }
+    }
+
+    @Test
+    fun launcher_icon_no_usa_colores_del_icono_android_por_defecto() {
+        val root = projectRoot()
+        val background = root.resolve("androidApp/src/main/res/drawable/ic_launcher_background.xml").readText()
+        val foreground = root.resolve("androidApp/src/main/res/drawable-v24/ic_launcher_foreground.xml").readText()
+
+        assertFalse(background.contains("#3DDC84"))
+        assertTrue(background.contains("#7B1E1E") || background.contains("#4E1414"))
+        assertTrue(foreground.contains("#FFB547"))
+        assertTrue(foreground.contains("#7B1E1E"))
+    }
+
+    @Test
+    fun readme_principal_es_honesto_para_auditoria() {
+        val readme = projectRoot().resolve("README.md").readText().lowercase()
+        val forbiddenClaims = listOf(
+            "todo " + "fake",
+            "ios " + "funcional",
+            "administracion " + "completa",
+            "administraci" + "\u00f3n completa",
+            "tiempo " + "real",
+            "backend rest " + "propio"
+        )
+
+        forbiddenClaims.forEach { claim ->
+            assertFalse(readme.contains(claim), "README contiene afirmacion no defendible: $claim")
+        }
+        assertTrue(readme.contains("firebase authentication android"))
+        assertTrue(readme.contains("cloud firestore android"))
+        assertTrue(readme.contains("apk debug"))
+        assertTrue(readme.contains("v1.0.0-rc1"))
+    }
+
+    @Test
+    fun firestore_rules_y_firebase_json_estan_preparados_para_publicacion_manual() {
+        val root = projectRoot()
+        val rulesFile = root.resolve("firestore.rules")
+        val firebaseJson = root.resolve("firebase.json")
+
+        assertTrue(rulesFile.exists(), "Debe existir firestore.rules")
+        assertTrue(firebaseJson.exists(), "Debe existir firebase.json")
+
+        val rules = rulesFile.readText()
+        assertTrue(rules.contains("match /usuarios/{uid}"))
+        assertTrue(rules.contains("match /productos/{productoId}"))
+        assertTrue(rules.contains("match /pedidos/{pedidoId}"))
+        assertTrue(rules.contains("match /items/{itemId}"))
+        assertTrue(rules.contains("match /historialEstados/{historialId}"))
+        assertTrue(rules.contains("validPayment"))
+        assertTrue(rules.contains("validRoleValue"))
+        assertTrue(rules.contains("validDriverTake"))
+        assertTrue(rules.contains("allow delete: if false"))
+        assertTrue(firebaseJson.readText().contains("\"rules\": \"firestore.rules\""))
+    }
+
+    @Test
+    fun reglas_permiten_tomar_pedido_con_campos_agregados_por_repartidor() {
+        val rules = projectRoot().resolve("firestore.rules").readText()
+
+        assertTrue(rules.contains("let affected = request.resource.data.diff(resource.data).affectedKeys();"))
+        assertTrue(rules.contains("function validDriverTake(affected)"))
+        assertTrue(rules.contains("resource.data.estado == \"listo_entrega\""))
+        assertTrue(rules.contains("request.resource.data.estado == \"en_camino\""))
+        assertTrue(rules.contains("request.resource.data.repartidorId == request.auth.uid"))
+        assertTrue(rules.contains("request.resource.data.fechaAsignacion == request.time"))
+        assertTrue(rules.contains("request.resource.data.fechaActualizacion == request.time"))
+        assertTrue(rules.contains("affected.hasOnly(["))
+        assertTrue(rules.contains("affected.hasAll(["))
+        assertTrue(rules.contains("resource.data.repartidorId == null"))
+    }
+
+    @Test
+    fun reglas_bloquean_asignacion_de_repartidor_a_roles_distintos() {
+        val rules = projectRoot().resolve("firestore.rules").readText()
+
+        assertTrue(rules.contains("role() == \"repartidor\" && toStatus in [\"en_camino\", \"entregado\"]"))
+        assertTrue(rules.contains("driverUnassigned()"))
+        assertTrue(rules.contains("allow delete: if false"))
+        assertTrue(rules.contains("validDriverDelivery(affected)"))
+    }
+
+    @Test
+    fun repositorio_android_envia_campos_firestore_de_asignacion() {
+        val repository = projectRoot()
+            .resolve("shared/src/androidMain/kotlin/com/tiochepe/delivery/data/firebase/AndroidFirestoreOrderRepository.kt")
+            .readText()
+
+        assertTrue(repository.contains("FIELD_ESTADO to nextStatus.toFirestoreValue()"))
+        assertTrue(repository.contains("FIELD_FECHA_ACTUALIZACION to FieldValue.serverTimestamp()"))
+        assertTrue(repository.contains("updateData[FIELD_REPARTIDOR_ID] = userId"))
+        assertTrue(repository.contains("updateData[FIELD_REPARTIDOR_NOMBRE] = actor.nombre"))
+        assertTrue(repository.contains("updateData[FIELD_FECHA_ASIGNACION] = FieldValue.serverTimestamp()"))
+    }
+
+    @Test
+    fun repositorio_android_guarda_estados_firestore_no_textos_visuales() {
+        val repository = projectRoot()
+            .resolve("shared/src/androidMain/kotlin/com/tiochepe/delivery/data/firebase/AndroidFirestoreOrderRepository.kt")
+            .readText()
+
+        assertTrue(repository.contains("EstadoPedido.LISTO_ENTREGA -> \"listo_entrega\""))
+        assertTrue(repository.contains("EstadoPedido.EN_CAMINO -> \"en_camino\""))
+        assertTrue(repository.contains("\"listo_entrega\" -> EstadoPedido.LISTO_ENTREGA"))
+        assertTrue(repository.contains("\"en_camino\" -> EstadoPedido.EN_CAMINO"))
+        assertFalse(repository.contains("Listo para entrega"))
+        assertFalse(repository.contains("En camino"))
+    }
+
+    @Test
+    fun seguimiento_esta_documentado_segun_implementacion_actual() {
+        val root = projectRoot()
+        val docs = listOf(
+            root.resolve("SEGUIMIENTO_ESTADOS.md"),
+            root.resolve("SINCRONIZACION_DATOS.md"),
+            root.resolve("NOTIFICACIONES_EFICIENCIA.md")
+        ).joinToString(separator = "\n") { file -> file.readText().lowercase() }
+
+        assertTrue(docs.contains("actualizacion al refrescar"))
+        assertTrue(docs.contains("avisos in-app"))
+        assertFalse(docs.contains("tiempo " + "real"), "La documentacion no debe prometer seguimiento en vivo.")
+    }
+
+    @Test
+    fun entrega_zip_y_release_documentan_apk_debug_y_exclusiones() {
+        val root = projectRoot()
+        val docs = listOf(
+            root.resolve("GUIA_ZIP_ENTREGA.md"),
+            root.resolve("GUIA_RELEASE_ANDROID.md"),
+            root.resolve("RELEASE_CANDIDATE.md")
+        ).joinToString(separator = "\n") { file -> file.readText().lowercase() }
+
+        assertTrue(docs.contains("apk debug"))
+        assertTrue(docs.contains("v1.0.0-rc1"))
+        assertTrue(docs.contains("release firmado"))
+        assertTrue(docs.contains("excluir"))
+        assertTrue(docs.contains("build/"))
+        assertTrue(docs.contains(".gradle/"))
+        assertTrue(docs.contains("local.properties"))
+    }
+
+    @Test
+    fun flujo_principal_abre_modulo_por_rol_sin_selector_visible() {
+        val app = projectRoot()
+            .resolve("shared/src/commonMain/kotlin/com/tiochepe/delivery/App.kt")
+            .readText()
+
+        assertTrue(app.contains("SessionRouter.moduleFor(session.rol)"))
+        assertFalse(app.contains("Selector de modulos"))
+        assertFalse(app.contains("Selector de módulos"))
+    }
+
+    @Test
+    fun catalogo_cliente_tiene_diseno_delivery_sin_cambiar_firebase() {
+        val screen = projectRoot()
+            .resolve("shared/src/commonMain/kotlin/com/tiochepe/delivery/presentation/client/ClienteScreen.kt")
+            .readText()
+
+        assertTrue(screen.contains("FeaturedCatalogBanner"))
+        assertTrue(screen.contains("CatalogCategoryChips"))
+        assertTrue(screen.contains("LazyVerticalGrid"))
+        assertTrue(screen.contains("DeliveryProductCard"))
+        assertTrue(screen.contains("CatalogCartBar"))
+        assertTrue(screen.contains("ClienteScreenEvent.AddProduct"))
+        assertTrue(screen.contains("ClienteScreenEvent.SelectSection(ClienteSection.CARRITO)"))
+        assertFalse(screen.contains("FirebaseFirestore"))
+        assertFalse(screen.contains("firestore.rules"))
+    }
+
+    @Test
+    fun mejora_visual_global_usa_componentes_compartidos_y_no_toca_datos() {
+        val root = projectRoot()
+        val doc = root.resolve("MEJORA_VISUAL_GLOBAL.md").readText()
+        val moduleLayout = root.resolve("shared/src/commonMain/kotlin/com/tiochepe/delivery/presentation/screen/ModuleLayout.kt").readText()
+        val orderCards = root.resolve("shared/src/commonMain/kotlin/com/tiochepe/delivery/presentation/screen/OrderCards.kt").readText()
+        val login = root.resolve("shared/src/commonMain/kotlin/com/tiochepe/delivery/presentation/login/LoginScreen.kt").readText()
+        val register = root.resolve("shared/src/commonMain/kotlin/com/tiochepe/delivery/presentation/register/RegisterScreen.kt").readText()
+        val admin = root.resolve("shared/src/commonMain/kotlin/com/tiochepe/delivery/presentation/admin/AdministradorScreen.kt").readText()
+
+        assertTrue(doc.contains("Login"))
+        assertTrue(doc.contains("Registro"))
+        assertTrue(doc.contains("Recepcion"))
+        assertTrue(doc.contains("Repartidor"))
+        assertTrue(moduleLayout.contains("fun AppHeader"))
+        assertTrue(moduleLayout.contains("fun RoleHeader"))
+        assertTrue(orderCards.contains("fun OrderCard"))
+        assertTrue(orderCards.contains("StatusBadge"))
+        assertTrue(login.contains("TioChepeLogo("))
+        assertTrue(register.contains("TioChepeLogo("))
+        assertTrue(admin.contains("Dashboard de supervisi"))
+        assertFalse(login.contains("Firebase"))
+        assertFalse(register.contains("Firebase"))
+        assertFalse(orderCards.contains("Firebase"))
+    }
+
+    private fun projectRoot(): File {
+        val userDir = System.getProperty("user.dir") ?: error("No se encontró user.dir.")
+        var current: File? = File(userDir).canonicalFile
+        while (current != null) {
+            if (current.resolve("settings.gradle.kts").exists()) return current
+            current = current.parentFile
+        }
+        error("No se encontró settings.gradle.kts para ubicar la raíz del proyecto.")
+    }
+}
