@@ -1,0 +1,119 @@
+﻿name: Build iOS Simulator Appetize
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  build-ios-simulator:
+    name: Build iOS Simulator
+    runs-on: macos-latest
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Show environment versions
+        run: |
+          java -version
+          xcodebuild -version
+          xcrun simctl list devices available | head -40
+
+      - name: Give Gradle permission
+        run: chmod +x ./gradlew
+
+      - name: Compile shared module for iOS Simulator
+        run: ./gradlew :shared:compileKotlinIosSimulatorArm64
+
+      - name: Build iosApp for iOS Simulator
+        run: |
+          set -e
+
+          mkdir -p artifacts_ios_appetize/logs
+
+          if [ -d "iosApp/iosApp.xcworkspace" ]; then
+            echo "Using iosApp.xcworkspace"
+            xcodebuild \
+              -workspace iosApp/iosApp.xcworkspace \
+              -scheme iosApp \
+              -configuration Debug \
+              -sdk iphonesimulator \
+              -arch arm64 \
+              CODE_SIGNING_ALLOWED=NO \
+              -derivedDataPath build/ios-simulator \
+              build | tee artifacts_ios_appetize/logs/xcodebuild-ios-simulator.log
+
+          elif [ -d "iosApp/iosApp.xcodeproj" ]; then
+            echo "Using iosApp.xcodeproj"
+            xcodebuild \
+              -project iosApp/iosApp.xcodeproj \
+              -scheme iosApp \
+              -configuration Debug \
+              -sdk iphonesimulator \
+              -arch arm64 \
+              CODE_SIGNING_ALLOWED=NO \
+              -derivedDataPath build/ios-simulator \
+              build | tee artifacts_ios_appetize/logs/xcodebuild-ios-simulator.log
+
+          else
+            echo "No se encontro iosApp.xcworkspace ni iosApp.xcodeproj"
+            exit 1
+          fi
+
+      - name: Prepare iOS Simulator artifact for Appetize
+        run: |
+          set -e
+
+          mkdir -p artifacts_ios_appetize
+
+          APP_PATH=$(find build/ios-simulator -name "*.app" -type d | head -1)
+
+          if [ -z "$APP_PATH" ]; then
+            echo "No se encontro archivo .app generado"
+            echo "Contenido encontrado en build/ios-simulator:"
+            find build/ios-simulator -maxdepth 8 -type d | sort
+            exit 1
+          fi
+
+          echo "App encontrada en: $APP_PATH"
+
+          APP_NAME=$(basename "$APP_PATH")
+          mkdir -p artifacts_ios_appetize/app
+          cp -R "$APP_PATH" "artifacts_ios_appetize/app/$APP_NAME"
+
+          cd artifacts_ios_appetize/app
+          zip -r ../TioChepeDelivery_iOS_Simulator.zip "$APP_NAME"
+          cd ../..
+
+          cat > artifacts_ios_appetize/README_IOS_APPETIZE.txt << 'EOF'
+          Este paquete contiene una compilacion de Tio Chepe Delivery para iOS Simulator.
+
+          Archivo principal:
+          TioChepeDelivery_iOS_Simulator.zip
+
+          Uso:
+          Este ZIP puede subirse a Appetize.io como iOS Simulator Build para visualizar la app desde Google Chrome en Windows.
+
+          Importante:
+          Este archivo NO es un IPA.
+          Este archivo NO es instalable en iPhone real.
+          Es una compilacion para iOS Simulator generada mediante GitHub Actions usando un runner macOS.
+
+          Android:
+          La version Android se entrega mediante APK funcional.
+          EOF
+
+      - name: Upload iOS Simulator artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TioChepeDelivery-iOS-Simulator-Appetize
+          path: artifacts_ios_appetize/
