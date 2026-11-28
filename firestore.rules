@@ -198,6 +198,54 @@ service cloud.firestore {
         );
     }
 
+    function validProductData(data) {
+      return data.keys().hasAll([
+          "nombre",
+          "descripcion",
+          "precioCentimos",
+          "categoriaId",
+          "disponible"
+        ]) &&
+        data.keys().hasOnly([
+          "nombre",
+          "descripcion",
+          "precioCentimos",
+          "categoriaId",
+          "disponible",
+          "fechaCreacion",
+          "fechaActualizacion"
+        ]) &&
+        data.nombre is string &&
+        data.nombre.size() > 0 &&
+        data.descripcion is string &&
+        data.precioCentimos is int &&
+        data.precioCentimos > 0 &&
+        data.categoriaId is string &&
+        data.categoriaId.size() > 0 &&
+        data.disponible is bool;
+    }
+
+    function validProductCreate() {
+      return hasRole("admin") &&
+        validProductData(request.resource.data) &&
+        request.resource.data.fechaCreacion == request.time &&
+        request.resource.data.fechaActualizacion == request.time;
+    }
+
+    function validProductUpdate() {
+      return hasRole("admin") &&
+        validProductData(request.resource.data) &&
+        request.resource.data.fechaActualizacion == request.time &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "nombre",
+          "descripcion",
+          "precioCentimos",
+          "categoriaId",
+          "disponible",
+          "fechaActualizacion"
+        ]);
+    }
+
     match /usuarios/{uid} {
       allow read: if signedIn() && uid == request.auth.uid;
       allow create: if signedIn() &&
@@ -229,7 +277,9 @@ service cloud.firestore {
 
     match /productos/{productoId} {
       allow read: if isActive();
-      allow create, update, delete: if false;
+      allow create: if validProductCreate();
+      allow update: if validProductUpdate();
+      allow delete: if hasRole("admin");
     }
 
     match /pedidos/{pedidoId} {

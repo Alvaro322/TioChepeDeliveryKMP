@@ -12,7 +12,7 @@ El negocio necesita ordenar el flujo de pedidos entre cliente, recepcion, cocina
 - Recepcion: pedidos recibidos, confirmacion y cancelacion.
 - Cocina: pedidos confirmados o en preparacion, avance a listo para entrega.
 - Repartidor: toma pedidos listos, queda asignado y marca entregado.
-- Administrador: dashboard de supervision con conteos, ventas entregadas, productos disponibles, pedidos recientes y ultimos cambios.
+- Administrador: dashboard de supervision con conteos, ventas entregadas, productos disponibles, pedidos recientes y ultimos cambios, y seccion Productos para crear, editar, eliminar y marcar disponibilidad (precio escrito en soles, guardado en centimos).
 
 ## Stack real
 
@@ -71,7 +71,6 @@ El archivo `firestore.rules` esta en la raiz del proyecto y `firebase.json` apun
 - Validacion fuerte de precios y transiciones con Cloud Functions pendiente.
 - Roles endurecidos con custom claims pendiente.
 - App Check pendiente.
-- CRUD de productos pendiente.
 - Gestion de usuarios internos pendiente.
 - Reportes por fecha y exportacion PDF/Excel pendientes.
 - Release firmado pendiente.

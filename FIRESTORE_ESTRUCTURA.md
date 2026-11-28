@@ -24,8 +24,10 @@ Campos:
 - `precioCentimos`: number
 - `categoriaId`: string
 - `disponible`: boolean
+- `fechaCreacion`: timestamp servidor (productos creados desde la app)
+- `fechaActualizacion`: timestamp servidor (productos creados o editados desde la app)
 
-La app Android solo lee productos disponibles.
+El cliente solo lee productos disponibles. Desde M2 el rol `admin` lista todos los productos y puede crear, editar, cambiar `disponible` y eliminar; `firestore.rules` solo permite escribir a `hasRole("admin")` y valida campos con `keys().hasOnly`. El precio se escribe en soles en el formulario y se guarda en centimos (minimo S/ 1.00).
 
 ## pedidos
 

@@ -7,6 +7,7 @@ import com.tiochepe.delivery.domain.repository.ProductRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
 class FakeProductRepository(
@@ -25,11 +26,19 @@ class FakeProductRepository(
 
     private val catalog = MutableStateFlow(initialProducts)
     private val failureMode = MutableStateFlow(initialFailureMode)
+    private var nextId = 0
 
     override fun observeCatalog(): Flow<AppResult<List<Producto>>> {
         return failureMode.map { mode ->
             mode.toAppError()?.let { AppResult.Failure(it) }
                 ?: AppResult.Success(catalog.value.filter { product -> product.disponible }.sortedBy { product -> product.nombre })
+        }
+    }
+
+    override fun observeAllProducts(): Flow<AppResult<List<Producto>>> {
+        return combine(catalog, failureMode) { products, mode ->
+            mode.toAppError()?.let { AppResult.Failure(it) }
+                ?: AppResult.Success(products.sortedBy { product -> product.nombre })
         }
     }
 
@@ -58,6 +67,37 @@ class FakeProductRepository(
         }
         return if (found) AppResult.Success(Unit) else AppResult.Failure(AppError.NotFound("producto"))
     }
+
+    override suspend fun createProduct(producto: Producto): AppResult<Producto> {
+        delay(operationDelayMillis)
+        failureMode.value.toAppError()?.let { return AppResult.Failure(it) }
+        var id: String
+        do {
+            nextId += 1
+            id = "producto-$nextId"
+        } while (catalog.value.any { it.id == id })
+        val created = producto.copy(id = id)
+        catalog.value = catalog.value + created
+        return AppResult.Success(created)
+    }
+
+    override suspend fun updateProduct(producto: Producto): AppResult<Unit> {
+        delay(operationDelayMillis)
+        failureMode.value.toAppError()?.let { return AppResult.Failure(it) }
+        if (catalog.value.none { it.id == producto.id }) return AppResult.Failure(AppError.NotFound("producto"))
+        catalog.value = catalog.value.map { product -> if (product.id == producto.id) producto else product }
+        return AppResult.Success(Unit)
+    }
+
+    override suspend fun deleteProduct(productId: String): AppResult<Unit> {
+        delay(operationDelayMillis)
+        failureMode.value.toAppError()?.let { return AppResult.Failure(it) }
+        if (catalog.value.none { it.id == productId }) return AppResult.Failure(AppError.NotFound("producto"))
+        catalog.value = catalog.value.filterNot { it.id == productId }
+        return AppResult.Success(Unit)
+    }
+
+    fun currentProducts(): List<Producto> = catalog.value
 
     fun setFailureMode(mode: FakeFailureMode) {
         failureMode.value = mode

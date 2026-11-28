@@ -206,6 +206,22 @@ class AndroidDeliveryAuditTest {
     }
 
     @Test
+    fun reglas_de_productos_solo_permiten_escribir_al_admin() {
+        val rules = projectRoot().resolve("firestore.rules").readText()
+        val productos = rules.substringAfter("match /productos/{productoId}").substringBefore("match /pedidos/{pedidoId}")
+
+        assertTrue(productos.contains("allow create: if validProductCreate();"))
+        assertTrue(productos.contains("allow update: if validProductUpdate();"))
+        assertTrue(productos.contains("allow delete: if hasRole(\"admin\");"))
+        assertFalse(productos.contains("allow create, update, delete: if false;"))
+        assertTrue(rules.contains("function validProductData(data)"))
+        assertTrue(rules.contains("data.precioCentimos is int"))
+        assertTrue(rules.contains("data.keys().hasOnly(["))
+        assertTrue(rules.substringAfter("function validProductCreate()").substringBefore("}").contains("hasRole(\"admin\")"))
+        assertTrue(rules.substringAfter("function validProductUpdate()").substringBefore("}").contains("hasRole(\"admin\")"))
+    }
+
+    @Test
     fun reglas_bloquean_asignacion_de_repartidor_a_roles_distintos() {
         val rules = projectRoot().resolve("firestore.rules").readText()
 

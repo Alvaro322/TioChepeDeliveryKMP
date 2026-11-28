@@ -18,6 +18,10 @@ import com.tiochepe.delivery.domain.usecase.ConfirmarPedidoUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarPedidosPorRolUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarPedidosRecepcionUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarResumenAdministradorUseCase
+import com.tiochepe.delivery.domain.usecase.CambiarDisponibilidadProductoUseCase
+import com.tiochepe.delivery.domain.usecase.ConsultarProductosAdminUseCase
+import com.tiochepe.delivery.domain.usecase.EliminarProductoUseCase
+import com.tiochepe.delivery.domain.usecase.GuardarProductoUseCase
 import com.tiochepe.delivery.presentation.admin.AdministradorScreenEvent
 import com.tiochepe.delivery.presentation.admin.AdministradorStateHolder
 import com.tiochepe.delivery.presentation.app.AppScreenEffect
@@ -566,6 +570,10 @@ class StateHolderP2ATest {
     ): AdministradorStateHolder {
         return AdministradorStateHolder(
             consultarResumen = ConsultarResumenAdministradorUseCase(productRepository, orderRepository),
+            consultarProductos = ConsultarProductosAdminUseCase(productRepository),
+            guardarProducto = GuardarProductoUseCase(productRepository),
+            cambiarDisponibilidad = CambiarDisponibilidadProductoUseCase(productRepository),
+            eliminarProducto = EliminarProductoUseCase(productRepository),
             scope = scope,
             loadDelayMillis = loadDelayMillis
         )

@@ -22,6 +22,10 @@ import com.tiochepe.delivery.domain.usecase.ConfirmarPedidoUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarPedidosPorRolUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarPedidosRecepcionUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarResumenAdministradorUseCase
+import com.tiochepe.delivery.domain.usecase.CambiarDisponibilidadProductoUseCase
+import com.tiochepe.delivery.domain.usecase.ConsultarProductosAdminUseCase
+import com.tiochepe.delivery.domain.usecase.EliminarProductoUseCase
+import com.tiochepe.delivery.domain.usecase.GuardarProductoUseCase
 import com.tiochepe.delivery.domain.usecase.EnviarRecuperacionContrasenaUseCase
 import com.tiochepe.delivery.domain.usecase.IniciarSesionUseCase
 import com.tiochepe.delivery.domain.usecase.ObtenerPerfilActualUseCase
@@ -98,6 +102,10 @@ fun App(dependencies: AppDependencies? = null) {
     val consultarResumenAdministrador = remember(productRepository, orderRepository) {
         ConsultarResumenAdministradorUseCase(productRepository, orderRepository)
     }
+    val consultarProductosAdmin = remember(productRepository) { ConsultarProductosAdminUseCase(productRepository) }
+    val guardarProducto = remember(productRepository) { GuardarProductoUseCase(productRepository) }
+    val cambiarDisponibilidadProducto = remember(productRepository) { CambiarDisponibilidadProductoUseCase(productRepository) }
+    val eliminarProducto = remember(productRepository) { EliminarProductoUseCase(productRepository) }
 
     val loginStateHolder = remember {
         LoginStateHolder(
@@ -149,6 +157,10 @@ fun App(dependencies: AppDependencies? = null) {
     val administradorStateHolder = remember {
         AdministradorStateHolder(
             consultarResumen = consultarResumenAdministrador,
+            consultarProductos = consultarProductosAdmin,
+            guardarProducto = guardarProducto,
+            cambiarDisponibilidad = cambiarDisponibilidadProducto,
+            eliminarProducto = eliminarProducto,
             scope = scope
         )
     }

@@ -1,5 +1,6 @@
 package com.tiochepe.delivery.data.firebase
 
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.tiochepe.delivery.core.AppError
 import com.tiochepe.delivery.core.AppResult
@@ -15,6 +16,10 @@ class AndroidFirestoreProductRepository(
         emit(loadAvailableProducts())
     }
 
+    override fun observeAllProducts(): Flow<AppResult<List<Producto>>> = flow {
+        emit(loadAllProducts())
+    }
+
     override suspend fun getProduct(productId: String): AppResult<Producto> = try {
         val snapshot = firestore.collection(PRODUCTS_COLLECTION).document(productId).get().awaitTask()
         if (!snapshot.exists()) return AppResult.Failure(AppError.NotFound("producto"))
@@ -25,8 +30,53 @@ class AndroidFirestoreProductRepository(
         AppResult.Failure(AndroidFirebaseErrorMapper.map(throwable))
     }
 
-    override suspend fun setAvailability(productId: String, available: Boolean): AppResult<Unit> {
-        return AppResult.Failure(AppError.PermissionDenied)
+    override suspend fun createProduct(producto: Producto): AppResult<Producto> = try {
+        val reference = firestore.collection(PRODUCTS_COLLECTION).document()
+        val data = producto.toFirestoreData() + mapOf(
+            FIELD_FECHA_CREACION to FieldValue.serverTimestamp(),
+            FIELD_FECHA_ACTUALIZACION to FieldValue.serverTimestamp()
+        )
+        reference.set(data).awaitTask()
+        AppResult.Success(producto.copy(id = reference.id))
+    } catch (throwable: Throwable) {
+        AppResult.Failure(AndroidFirebaseErrorMapper.map(throwable))
+    }
+
+    override suspend fun updateProduct(producto: Producto): AppResult<Unit> = updateFields(
+        productId = producto.id,
+        fields = producto.toFirestoreData()
+    )
+
+    override suspend fun setAvailability(productId: String, available: Boolean): AppResult<Unit> = updateFields(
+        productId = productId,
+        fields = mapOf(FIELD_DISPONIBLE to available)
+    )
+
+    override suspend fun deleteProduct(productId: String): AppResult<Unit> = try {
+        if (productId.isBlank()) return AppResult.Failure(AppError.NotFound("producto"))
+        firestore.collection(PRODUCTS_COLLECTION).document(productId).delete().awaitTask()
+        AppResult.Success(Unit)
+    } catch (throwable: Throwable) {
+        AppResult.Failure(AndroidFirebaseErrorMapper.map(throwable))
+    }
+
+    private suspend fun updateFields(productId: String, fields: Map<String, Any>): AppResult<Unit> = try {
+        if (productId.isBlank()) return AppResult.Failure(AppError.NotFound("producto"))
+        val data = fields + (FIELD_FECHA_ACTUALIZACION to FieldValue.serverTimestamp())
+        firestore.collection(PRODUCTS_COLLECTION).document(productId).update(data).awaitTask()
+        AppResult.Success(Unit)
+    } catch (throwable: Throwable) {
+        AppResult.Failure(AndroidFirebaseErrorMapper.map(throwable))
+    }
+
+    private suspend fun loadAllProducts(): AppResult<List<Producto>> = try {
+        val snapshot = firestore.collection(PRODUCTS_COLLECTION).get().awaitTask()
+        val products = snapshot.documents
+            .mapNotNull { document -> document.toProduct(document.id) }
+            .sortedBy { product -> product.nombre }
+        AppResult.Success(products)
+    } catch (throwable: Throwable) {
+        AppResult.Failure(AndroidFirebaseErrorMapper.map(throwable))
     }
 
     private suspend fun loadAvailableProducts(): AppResult<List<Producto>> = try {
@@ -56,6 +106,14 @@ class AndroidFirestoreProductRepository(
         )
     }
 
+    private fun Producto.toFirestoreData(): Map<String, Any> = mapOf(
+        FIELD_NOMBRE to nombre,
+        FIELD_DESCRIPCION to descripcion,
+        FIELD_PRECIO_CENTIMOS to precioCentimos,
+        FIELD_CATEGORIA_ID to categoria,
+        FIELD_DISPONIBLE to disponible
+    )
+
     private companion object {
         const val PRODUCTS_COLLECTION = "productos"
         const val FIELD_NOMBRE = "nombre"
@@ -63,6 +121,8 @@ class AndroidFirestoreProductRepository(
         const val FIELD_PRECIO_CENTIMOS = "precioCentimos"
         const val FIELD_CATEGORIA_ID = "categoriaId"
         const val FIELD_DISPONIBLE = "disponible"
+        const val FIELD_FECHA_CREACION = "fechaCreacion"
+        const val FIELD_FECHA_ACTUALIZACION = "fechaActualizacion"
     }
 }
 
