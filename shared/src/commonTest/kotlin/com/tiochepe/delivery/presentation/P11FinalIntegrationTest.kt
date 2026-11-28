@@ -77,7 +77,7 @@ class P11FinalIntegrationTest {
 
     @Test
     fun cambio_de_cuenta_limpia_estado_visible_cliente() = runTest {
-        val holder = clienteHolder(this)
+        val holder = clienteHolder(holderScope())
 
         holder.onEvent(ClienteScreenEvent.AddProduct(FakeData.productos.first().id))
         advanceUntilIdle()
@@ -116,7 +116,7 @@ class P11FinalIntegrationTest {
             operationDelayMillis = 0L,
             initialReadFailureMode = FakeFailureMode.NO_CONNECTION
         )
-        val holder = recepcionHolder(this, repository)
+        val holder = recepcionHolder(holderScope(), repository)
 
         holder.onEvent(RecepcionScreenEvent.Load)
         advanceUntilIdle()
@@ -138,7 +138,7 @@ class P11FinalIntegrationTest {
             initialOrders = listOf(order("pedido", EstadoPedido.RECIBIDO)),
             operationDelayMillis = 0L
         )
-        val holder = clienteHolder(this, repository)
+        val holder = clienteHolder(holderScope(), repository)
         val messages = mutableListOf<String>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             holder.effects.collect { effect ->
@@ -160,9 +160,9 @@ class P11FinalIntegrationTest {
         val receptionRepository = FakeOrderRepository(operationDelayMillis = 0L)
         val kitchenRepository = FakeOrderRepository(operationDelayMillis = 0L)
         val deliveryRepository = FakeOrderRepository(operationDelayMillis = 0L)
-        val recepcion = recepcionHolder(this, receptionRepository)
-        val cocina = cocinaHolder(this, kitchenRepository)
-        val repartidor = repartidorHolder(this, deliveryRepository)
+        val recepcion = recepcionHolder(holderScope(), receptionRepository)
+        val cocina = cocinaHolder(holderScope(), kitchenRepository)
+        val repartidor = repartidorHolder(holderScope(), deliveryRepository)
         val messages = mutableListOf<String>()
 
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {

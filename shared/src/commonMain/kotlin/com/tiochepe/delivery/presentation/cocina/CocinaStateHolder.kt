@@ -4,6 +4,7 @@ import com.tiochepe.delivery.core.AppError
 import com.tiochepe.delivery.core.AppResult
 import com.tiochepe.delivery.core.toUserMessage
 import com.tiochepe.delivery.domain.model.EstadoPedido
+import com.tiochepe.delivery.domain.model.Pedido
 import com.tiochepe.delivery.domain.model.RolUsuario
 import com.tiochepe.delivery.domain.usecase.CambiarEstadoPedidoUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarPedidosPorRolUseCase
@@ -15,6 +16,7 @@ import com.tiochepe.delivery.presentation.common.toListUiState
 import com.tiochepe.delivery.presentation.common.toUiForRole
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -39,8 +42,11 @@ class CocinaStateHolder(
     val effects: SharedFlow<CocinaScreenEffect> = _effects.asSharedFlow()
     private var ordersWereLoaded = false
     private var lastOrders: List<PedidoUi> = emptyList()
+    private var ordersJob: Job? = null
 
     fun clearPrivateState() {
+        ordersJob?.cancel()
+        ordersJob = null
         ordersWereLoaded = false
         lastOrders = emptyList()
         _state.value = CocinaScreenState()
@@ -55,24 +61,43 @@ class CocinaStateHolder(
         }
     }
 
+    /**
+     * Empieza a escuchar la bandeja en tiempo real. Si ya habia una escucha activa, la reemplaza.
+     * Solo la primera emision libera isBusy; las siguientes no interrumpen un cambio de estado en curso.
+     */
     fun load() {
-        scope.launch {
+        ordersJob?.cancel()
+        ordersJob = scope.launch {
             _state.update { it.copy(ordersState = UiState.Loading, isBusy = true) }
             delay(loadDelayMillis)
-            when (val result = safeResult { consultarPedidos(RolUsuario.COCINA) }) {
-                is AppResult.Failure -> _state.update {
-                    it.copy(ordersState = UiState.Error(result.error, result.error.canRetryRead()), isBusy = false)
+            var firstEmission = true
+            consultarPedidos.observar(RolUsuario.COCINA)
+                .catch { emit(AppResult.Failure(AppError.ServerError)) }
+                .collect { result ->
+                    val releaseBusy = firstEmission
+                    firstEmission = false
+                    onOrdersResult(result, releaseBusy)
                 }
-                is AppResult.Success -> {
-                    val currentOrders = result.data.map { order -> order.toUiForRole(RolUsuario.COCINA) }
-                    val alerts = inAppOrderAlerts(RolUsuario.COCINA, lastOrders, currentOrders, ordersWereLoaded)
-                    ordersWereLoaded = true
-                    lastOrders = currentOrders
-                    _state.update {
-                        it.copy(ordersState = currentOrders.toListUiState(), isBusy = false)
-                    }
-                    alerts.forEach { message -> showMessage(message) }
+        }
+    }
+
+    private suspend fun onOrdersResult(result: AppResult<List<Pedido>>, releaseBusy: Boolean) {
+        when (result) {
+            is AppResult.Failure -> _state.update {
+                it.copy(
+                    ordersState = UiState.Error(result.error, result.error.canRetryRead()),
+                    isBusy = if (releaseBusy) false else it.isBusy
+                )
+            }
+            is AppResult.Success -> {
+                val currentOrders = result.data.map { order -> order.toUiForRole(RolUsuario.COCINA) }
+                val alerts = inAppOrderAlerts(RolUsuario.COCINA, lastOrders, currentOrders, ordersWereLoaded)
+                ordersWereLoaded = true
+                lastOrders = currentOrders
+                _state.update {
+                    it.copy(ordersState = currentOrders.toListUiState(), isBusy = if (releaseBusy) false else it.isBusy)
                 }
+                alerts.forEach { message -> showMessage(message) }
             }
         }
     }
@@ -86,7 +111,8 @@ class CocinaStateHolder(
                 is AppResult.Failure -> showMessage(result.error.toStatusChangeMessage())
                 is AppResult.Success -> {
                     showMessage("Estado actualizado correctamente.")
-                    load()
+                    // La escucha en tiempo real ya refleja el cambio; solo se reabre si se cerro (p. ej. por error).
+                    if (ordersJob?.isActive != true) load()
                 }
             }
             _state.update { it.copy(isBusy = false) }

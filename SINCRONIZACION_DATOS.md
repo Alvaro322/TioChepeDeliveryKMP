@@ -10,11 +10,18 @@
 
 ## Estrategia actual
 
-La app Android consulta Firestore al cargar o refrescar cada pantalla. Esta es una estrategia de actualizacion al refrescar, adecuada para la entrega academica porque reduce consumo de red y bateria.
+Desde M1 las bandejas de Recepcion, Cocina, Repartidor y "Mis pedidos" del cliente se actualizan en tiempo real:
+
+- `AndroidFirestoreOrderRepository` usa `callbackFlow` + `addSnapshotListener` con las mismas consultas que valida `firestore.rules`.
+- En cada snapshot se vuelven a leer `items` e `historialEstados` del pedido; si llega otro snapshot antes de terminar, la lectura anterior se cancela.
+- El repartidor combina dos listeners: `listo_entrega` y `en_camino` asignados a su `repartidorId`.
+- El listener se elimina en `awaitClose` cuando el StateHolder cancela la escucha (al volver a cargar o al cerrar sesion con `clearPrivateState`).
+- Si un listener falla, la pantalla muestra el error y "Reintentar" abre una escucha nueva.
+- El panel de administrador y el catalogo siguen con lectura al cargar o refrescar.
 
 ## Avisos in-app
 
-P11 agrega avisos in-app despues de actualizar datos cuando se detectan cambios relevantes. No se dejan procesos activos con la app cerrada.
+P11 agrega avisos in-app cuando se detectan cambios relevantes. Desde M1 se evaluan en cada emision del listener (pedido nuevo en la bandeja o cambio de estado para el cliente). No se dejan procesos activos con la app cerrada.
 
 ## Limitaciones
 
@@ -25,4 +32,5 @@ P11 agrega avisos in-app despues de actualizar datos cuando se detectan cambios 
 
 ## Mejora futura
 
-Implementar observacion continua por pantalla con `addSnapshotListener`, `callbackFlow`, cancelacion al salir de pantalla y medicion de consumo.
+- Medir consumo de lecturas: cada snapshot relee subcolecciones de los pedidos visibles.
+- Escuchar tambien el panel de administrador si se necesita.

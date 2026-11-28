@@ -251,9 +251,11 @@ class AndroidDeliveryAuditTest {
             root.resolve("NOTIFICACIONES_EFICIENCIA.md")
         ).joinToString(separator = "\n") { file -> file.readText().lowercase() }
 
-        assertTrue(docs.contains("actualizacion al refrescar"))
+        // M1: las bandejas usan listeners Firestore; la documentacion debe describir ese mecanismo.
+        assertTrue(docs.contains("addsnapshotlistener"))
+        assertTrue(docs.contains("awaitclose"))
         assertTrue(docs.contains("avisos in-app"))
-        assertFalse(docs.contains("tiempo " + "real"), "La documentacion no debe prometer seguimiento en vivo.")
+        assertTrue(docs.contains("actualizacion al refrescar"), "Debe aclarar que catalogo y admin siguen al refrescar.")
     }
 
     @Test

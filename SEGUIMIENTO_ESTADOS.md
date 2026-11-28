@@ -2,11 +2,11 @@
 
 ## Estrategia implementada
 
-La version actual usa seguimiento por estados con actualizacion al refrescar. Cada pantalla carga datos al entrar y al pulsar actualizar.
+Desde M1 las bandejas de Recepcion, Cocina, Repartidor y "Mis pedidos" del cliente se actualizan en tiempo real en Android: escuchan Firestore con `addSnapshotListener` mientras la pantalla esta abierta y cierran el listener en `awaitClose`. El catalogo y el panel admin siguen con actualizacion al refrescar.
 
 ## Avisos in-app
 
-Cuando el usuario actualiza y la app detecta cambios, muestra avisos in-app:
+Cuando llega un cambio por el listener, la app muestra avisos in-app:
 
 - Cliente: cambio de estado de pedido propio.
 - Recepcion: nuevo pedido recibido.

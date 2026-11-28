@@ -14,8 +14,15 @@ import com.tiochepe.delivery.domain.model.Pedido
 import com.tiochepe.delivery.domain.model.RolUsuario
 import com.tiochepe.delivery.domain.repository.OrderRepository
 import com.tiochepe.delivery.domain.usecase.ValidarTransicionEstadoUseCase
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 
 class AndroidFirestoreOrderRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
@@ -27,34 +34,34 @@ class AndroidFirestoreOrderRepository(
         if (userId == null) {
             emit(AppResult.Failure(AppError.SessionExpired))
         } else {
-            emit(loadOrders(firestore.collection(ORDERS_COLLECTION).whereEqualTo(FIELD_CLIENTE_ID, userId)))
+            emitAll(observeQuery(firestore.collection(ORDERS_COLLECTION).whereEqualTo(FIELD_CLIENTE_ID, userId)))
         }
     }
 
     override fun observeOrdersForRole(role: RolUsuario): Flow<AppResult<List<Pedido>>> = flow {
-        val query = when (role) {
+        when (role) {
             RolUsuario.CLIENTE -> {
                 val userId = currentUserIdOrNull()
                 if (userId == null) {
                     emit(AppResult.Failure(AppError.SessionExpired))
-                    return@flow
+                } else {
+                    emitAll(observeQuery(firestore.collection(ORDERS_COLLECTION).whereEqualTo(FIELD_CLIENTE_ID, userId)))
                 }
-                firestore.collection(ORDERS_COLLECTION).whereEqualTo(FIELD_CLIENTE_ID, userId)
             }
-            RolUsuario.RECEPCION -> queryByStatuses(listOf(EstadoPedido.RECIBIDO))
-            RolUsuario.COCINA -> queryByStatuses(listOf(EstadoPedido.CONFIRMADO, EstadoPedido.EN_PREPARACION))
+            RolUsuario.RECEPCION -> emitAll(observeQuery(queryByStatuses(listOf(EstadoPedido.RECIBIDO))))
+            RolUsuario.COCINA -> emitAll(
+                observeQuery(queryByStatuses(listOf(EstadoPedido.CONFIRMADO, EstadoPedido.EN_PREPARACION)))
+            )
             RolUsuario.REPARTIDOR -> {
                 val userId = currentUserIdOrNull()
                 if (userId == null) {
                     emit(AppResult.Failure(AppError.SessionExpired))
-                    return@flow
+                } else {
+                    emitAll(observeRepartidorOrders(userId))
                 }
-                emit(loadRepartidorOrders(userId))
-                return@flow
             }
-            RolUsuario.ADMIN -> firestore.collection(ORDERS_COLLECTION)
+            RolUsuario.ADMIN -> emitAll(observeQuery(firestore.collection(ORDERS_COLLECTION)))
         }
-        emit(loadOrders(query))
     }
 
     override suspend fun createOrder(order: Pedido): AppResult<Pedido> = try {
@@ -194,27 +201,52 @@ class AndroidFirestoreOrderRepository(
         }
     }
 
-    private suspend fun loadRepartidorOrders(userId: String): AppResult<List<Pedido>> {
+    private fun observeRepartidorOrders(userId: String): Flow<AppResult<List<Pedido>>> {
         val readyQuery = firestore.collection(ORDERS_COLLECTION)
             .whereEqualTo(FIELD_ESTADO, EstadoPedido.LISTO_ENTREGA.toFirestoreValue())
         val assignedQuery = firestore.collection(ORDERS_COLLECTION)
             .whereEqualTo(FIELD_ESTADO, EstadoPedido.EN_CAMINO.toFirestoreValue())
             .whereEqualTo(FIELD_REPARTIDOR_ID, userId)
 
-        val readyOrders = when (val result = loadOrders(readyQuery)) {
-            is AppResult.Failure -> return result
-            is AppResult.Success -> result.data
+        return combine(observeQuery(readyQuery), observeQuery(assignedQuery)) { ready, assigned ->
+            when {
+                ready is AppResult.Failure -> ready
+                assigned is AppResult.Failure -> assigned
+                ready is AppResult.Success && assigned is AppResult.Success ->
+                    AppResult.Success((ready.data + assigned.data).distinctBy { order -> order.id })
+                else -> AppResult.Failure(AppError.ServerError)
+            }
         }
-        val assignedOrders = when (val result = loadOrders(assignedQuery)) {
-            is AppResult.Failure -> return result
-            is AppResult.Success -> result.data
-        }
-        return AppResult.Success((readyOrders + assignedOrders).distinctBy { order -> order.id })
     }
 
-    private suspend fun loadOrders(query: Query): AppResult<List<Pedido>> = try {
-        val snapshot = query.get().awaitTask()
-        val orders = snapshot.documents
+    /**
+     * Escucha la consulta en tiempo real. Cada snapshot vuelve a leer items e historial;
+     * si llega un snapshot nuevo mientras se procesa el anterior, el anterior se cancela.
+     * El listener se elimina en awaitClose cuando la pantalla deja de observar.
+     */
+    private fun observeQuery(query: Query): Flow<AppResult<List<Pedido>>> = callbackFlow {
+        var loadJob: Job? = null
+        val registration = query.addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                loadJob?.cancel()
+                trySend(AppResult.Failure(AndroidFirebaseErrorMapper.map(error)))
+                close()
+                return@addSnapshotListener
+            }
+            if (snapshot == null) return@addSnapshotListener
+            loadJob?.cancel()
+            loadJob = launch { send(loadOrders(snapshot.documents)) }
+        }
+        awaitClose {
+            loadJob?.cancel()
+            registration.remove()
+        }
+    }
+
+    private suspend fun loadOrders(
+        documents: List<com.google.firebase.firestore.DocumentSnapshot>
+    ): AppResult<List<Pedido>> = try {
+        val orders = documents
             .sortedWith(
                 compareByDescending<com.google.firebase.firestore.DocumentSnapshot> { document ->
                     document.getTimestamp(FIELD_FECHA_CREACION)?.toDate()?.time ?: 0L
@@ -228,6 +260,8 @@ class AndroidFirestoreOrderRepository(
                 document.toPedido(items, history)
             }
         AppResult.Success(orders)
+    } catch (cancellation: CancellationException) {
+        throw cancellation
     } catch (throwable: Throwable) {
         AppResult.Failure(AndroidFirebaseErrorMapper.map(throwable))
     }

@@ -80,7 +80,7 @@ class StateHolderP2ATest {
 
     @Test
     fun cliente_estado_inicial_es_idle() = runTest {
-        val holder = clienteHolder(scope = this)
+        val holder = clienteHolder(scope = holderScope())
 
         assertTrue(holder.state.value.catalogState is UiState.Idle)
         assertTrue(holder.state.value.historyState is UiState.Idle)
@@ -91,7 +91,7 @@ class StateHolderP2ATest {
 
     @Test
     fun cliente_expone_loading_mientras_carga() = runTest {
-        val holder = clienteHolder(scope = this, loadDelayMillis = 1_000L)
+        val holder = clienteHolder(scope = holderScope(), loadDelayMillis = 1_000L)
 
         holder.onEvent(ClienteScreenEvent.Load)
         runCurrent()
@@ -102,7 +102,7 @@ class StateHolderP2ATest {
 
     @Test
     fun cliente_carga_catalogo_exitoso() = runTest {
-        val holder = clienteHolder(scope = this)
+        val holder = clienteHolder(scope = holderScope())
 
         holder.onEvent(ClienteScreenEvent.Load)
         advanceUntilIdle()
@@ -115,7 +115,7 @@ class StateHolderP2ATest {
     @Test
     fun cliente_muestra_catalogo_vacio() = runTest {
         val products = FakeProductRepository(initialProducts = emptyList(), operationDelayMillis = 0L)
-        val holder = clienteHolder(scope = this, productRepository = products)
+        val holder = clienteHolder(scope = holderScope(), productRepository = products)
 
         holder.onEvent(ClienteScreenEvent.Load)
         advanceUntilIdle()
@@ -129,7 +129,7 @@ class StateHolderP2ATest {
             initialFailureMode = FakeFailureMode.NO_CONNECTION,
             operationDelayMillis = 0L
         )
-        val holder = clienteHolder(scope = this, productRepository = products)
+        val holder = clienteHolder(scope = holderScope(), productRepository = products)
 
         holder.onEvent(ClienteScreenEvent.Load)
         advanceUntilIdle()
@@ -148,7 +148,7 @@ class StateHolderP2ATest {
 
     @Test
     fun cliente_emite_mensaje_al_agregar_producto() = runTest {
-        val holder = clienteHolder(scope = this)
+        val holder = clienteHolder(scope = holderScope())
         var message: String? = null
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             holder.effects.collect { effect ->
@@ -169,7 +169,7 @@ class StateHolderP2ATest {
 
     @Test
     fun cliente_contador_y_total_del_carrito_funcionan_en_catalogo() = runTest {
-        val holder = clienteHolder(scope = this)
+        val holder = clienteHolder(scope = holderScope())
 
         holder.onEvent(ClienteScreenEvent.AddProduct(FakeData.productos.first().id))
         advanceUntilIdle()
@@ -188,7 +188,7 @@ class StateHolderP2ATest {
     fun cliente_producto_agotado_emite_error_visible() = runTest {
         val agotado = FakeData.productos.first().copy(disponible = false)
         val products = FakeProductRepository(initialProducts = listOf(agotado), operationDelayMillis = 0L)
-        val holder = clienteHolder(scope = this, productRepository = products)
+        val holder = clienteHolder(scope = holderScope(), productRepository = products)
         var message: String? = null
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             holder.effects.collect { effect ->
@@ -208,7 +208,7 @@ class StateHolderP2ATest {
     @Test
     fun cliente_evitar_doble_confirmacion_de_pedido() = runTest {
         val orders = FakeOrderRepository(operationDelayMillis = 0L)
-        val holder = clienteHolder(scope = this, orderRepository = orders, loadDelayMillis = 1_000L)
+        val holder = clienteHolder(scope = holderScope(), orderRepository = orders, loadDelayMillis = 1_000L)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             holder.effects.collect { }
         }
@@ -227,7 +227,7 @@ class StateHolderP2ATest {
     @Test
     fun cliente_carrito_vacio_no_crea_pedido() = runTest {
         val orders = FakeOrderRepository(operationDelayMillis = 0L)
-        val holder = clienteHolder(scope = this, orderRepository = orders)
+        val holder = clienteHolder(scope = holderScope(), orderRepository = orders)
         var message: String? = null
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             holder.effects.collect { effect ->
@@ -247,7 +247,7 @@ class StateHolderP2ATest {
     @Test
     fun cliente_direccion_vacia_no_crea_pedido() = runTest {
         val orders = FakeOrderRepository(operationDelayMillis = 0L)
-        val holder = clienteHolder(scope = this, orderRepository = orders)
+        val holder = clienteHolder(scope = holderScope(), orderRepository = orders)
         var message: String? = null
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             holder.effects.collect { effect ->
@@ -270,7 +270,7 @@ class StateHolderP2ATest {
     @Test
     fun cliente_pedido_correcto_limpia_carrito_y_formulario() = runTest {
         val orders = FakeOrderRepository(operationDelayMillis = 0L)
-        val holder = clienteHolder(scope = this, orderRepository = orders)
+        val holder = clienteHolder(scope = holderScope(), orderRepository = orders)
 
         holder.onEvent(ClienteScreenEvent.AddProduct(FakeData.productos.first().id))
         advanceUntilIdle()
@@ -289,7 +289,7 @@ class StateHolderP2ATest {
 
     @Test
     fun recepcion_muestra_lista_vacia() = runTest {
-        val holder = recepcionHolder(scope = this)
+        val holder = recepcionHolder(scope = holderScope())
 
         holder.onEvent(RecepcionScreenEvent.Load)
         advanceUntilIdle()
@@ -299,7 +299,7 @@ class StateHolderP2ATest {
 
     @Test
     fun cocina_muestra_lista_vacia() = runTest {
-        val holder = cocinaHolder(scope = this)
+        val holder = cocinaHolder(scope = holderScope())
 
         holder.onEvent(CocinaScreenEvent.Load)
         advanceUntilIdle()
@@ -309,7 +309,7 @@ class StateHolderP2ATest {
 
     @Test
     fun repartidor_muestra_lista_vacia() = runTest {
-        val holder = repartidorHolder(scope = this)
+        val holder = repartidorHolder(scope = holderScope())
 
         holder.onEvent(RepartidorScreenEvent.Load)
         advanceUntilIdle()
@@ -333,7 +333,7 @@ class StateHolderP2ATest {
             operationDelayMillis = 0L,
             initialReadFailureMode = FakeFailureMode.PERMISSION_DENIED
         )
-        val holder = recepcionHolder(scope = this, orderRepository = orders)
+        val holder = recepcionHolder(scope = holderScope(), orderRepository = orders)
 
         holder.onEvent(RecepcionScreenEvent.Load)
         advanceUntilIdle()
@@ -351,7 +351,7 @@ class StateHolderP2ATest {
             operationDelayMillis = 0L,
             initialReadFailureMode = FakeFailureMode.NO_CONNECTION
         )
-        val holder = recepcionHolder(scope = this, orderRepository = orders)
+        val holder = recepcionHolder(scope = holderScope(), orderRepository = orders)
 
         holder.onEvent(RecepcionScreenEvent.Load)
         advanceUntilIdle()
@@ -372,7 +372,7 @@ class StateHolderP2ATest {
             initialOrders = listOf(testOrder("pedido-test", EstadoPedido.RECIBIDO, total = 1800L)),
             operationDelayMillis = 0L
         )
-        val holder = recepcionHolder(scope = this, orderRepository = orders)
+        val holder = recepcionHolder(scope = holderScope(), orderRepository = orders)
         var message: String? = null
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             holder.effects.collect { effect ->
@@ -396,7 +396,7 @@ class StateHolderP2ATest {
             operationDelayMillis = 0L,
             initialWriteFailureMode = FakeFailureMode.NO_CONNECTION
         )
-        val holder = recepcionHolder(scope = this, orderRepository = orders)
+        val holder = recepcionHolder(scope = holderScope(), orderRepository = orders)
         var message: String? = null
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             holder.effects.collect { effect ->
@@ -420,7 +420,7 @@ class StateHolderP2ATest {
             operationDelayMillis = 0L,
             initialWriteFailureMode = FakeFailureMode.PERMISSION_DENIED
         )
-        val holder = recepcionHolder(scope = this, orderRepository = orders)
+        val holder = recepcionHolder(scope = holderScope(), orderRepository = orders)
         var message: String? = null
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             holder.effects.collect { effect ->
@@ -443,7 +443,7 @@ class StateHolderP2ATest {
             initialOrders = listOf(testOrder("pedido-test", EstadoPedido.RECIBIDO, total = 1800L)),
             operationDelayMillis = 0L
         )
-        val holder = cocinaHolder(scope = this, orderRepository = orders)
+        val holder = cocinaHolder(scope = holderScope(), orderRepository = orders)
         var message: String? = null
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             holder.effects.collect { effect ->

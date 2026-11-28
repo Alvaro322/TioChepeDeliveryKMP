@@ -13,6 +13,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 class FakeOrderRepository(
     initialOrders: List<Pedido> = emptyList(),
@@ -133,10 +134,11 @@ class FakeOrderRepository(
         nextOrderNumber = newOrders.size + 1
     }
 
+    // Igual que un listener de Firestore: emite al inicio y cada vez que cambia el resultado filtrado.
     private fun observeFiltered(predicate: (Pedido) -> Boolean): Flow<AppResult<List<Pedido>>> {
         return combine(orders, readFailureMode) { current, mode ->
             mode.toAppError()?.let { AppResult.Failure(it) } ?: AppResult.Success(current.filter(predicate))
-        }
+        }.distinctUntilChanged()
     }
 
     private fun Pedido.visibleFor(role: RolUsuario): Boolean = when (role) {

@@ -21,7 +21,7 @@ Android esta funcional con Firebase Authentication y Cloud Firestore. iOS esta p
 ## Parcial
 
 - Admin es dashboard, no modulo de gestion avanzada.
-- Seguimiento por estados con actualizacion al refrescar.
+- Seguimiento por estados: bandejas de pedidos con listeners Firestore (M1); catalogo y admin al refrescar.
 - Reglas pendientes de publicacion manual y pruebas con Emulator Suite.
 
 ## Pendiente futuro

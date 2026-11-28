@@ -16,12 +16,12 @@
 - Visibilidad por rol: cocina no ve telefono, direccion ni referencia.
 - Persistencia real de metodo de pago, observacion y repartidor asignado en Android.
 - Documentacion honesta de alcance Android/iOS.
-- Avisos in-app al detectar cambios despues de refrescar la pantalla.
+- Bandejas de pedidos con listeners Firestore (M1) y avisos in-app al detectar cambios.
 
 ## Que queda pendiente
 
 - Firebase iOS real.
-- Listeners Firestore con ciclo de vida controlado si se decide sincronizacion en vivo.
+- Medir lecturas de los listeners de pedidos; listener para el panel admin si se requiere.
 - Cloud Functions para validar precios, totales y transiciones server-side.
 - Custom claims para roles.
 - App Check.

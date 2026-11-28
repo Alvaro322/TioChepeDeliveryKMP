@@ -14,7 +14,7 @@ El rol admin muestra un dashboard de supervision: conteos, ventas entregadas, pr
 
 ## Seguimiento
 
-El seguimiento actual usa actualizacion al refrescar y avisos in-app. La observacion continua con listeners Firestore queda como mejora futura.
+Desde M1 las bandejas de pedidos usan listeners Firestore en Android (`addSnapshotListener`) y avisos in-app. iOS sigue con repositorios fake. El catalogo y el panel admin usan actualizacion al refrescar.
 
 ## Seguridad
 

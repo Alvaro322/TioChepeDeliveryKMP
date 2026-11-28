@@ -78,7 +78,7 @@ El archivo `firestore.rules` esta en la raiz del proyecto y `firebase.json` apun
 
 ## Seguimiento de pedidos
 
-La estrategia implementada es actualizacion al refrescar. La app muestra avisos in-app cuando detecta cambios despues de actualizar datos. No hay listeners Firestore permanentes, servicios en segundo plano, WorkManager ni push notifications.
+Desde M1, en Android las bandejas de Recepcion, Cocina, Repartidor y "Mis pedidos" del cliente escuchan Firestore con `addSnapshotListener` (via `callbackFlow`) mientras la pantalla esta abierta; el listener se cierra al cambiar de modulo o cerrar sesion. Los avisos in-app se muestran cuando llega un pedido nuevo o cambia un estado. El catalogo y el panel admin siguen con actualizacion al refrescar. No hay servicios en segundo plano, WorkManager ni push notifications.
 
 ## Instalacion Android
 

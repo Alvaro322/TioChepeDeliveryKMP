@@ -87,7 +87,7 @@ class P8SecurityAndDesignTest {
             initialOrders = listOf(secureOrder("recibido", EstadoPedido.RECIBIDO)),
             operationDelayMillis = 0L
         )
-        val holder = recepcionHolder(this, repository)
+        val holder = recepcionHolder(holderScope(), repository)
 
         holder.onEvent(RecepcionScreenEvent.Load)
         advanceUntilIdle()
@@ -105,7 +105,7 @@ class P8SecurityAndDesignTest {
             initialOrders = listOf(secureOrder("confirmado", EstadoPedido.CONFIRMADO)),
             operationDelayMillis = 0L
         )
-        val holder = cocinaHolder(this, repository)
+        val holder = cocinaHolder(holderScope(), repository)
 
         holder.onEvent(CocinaScreenEvent.Load)
         advanceUntilIdle()
@@ -124,7 +124,7 @@ class P8SecurityAndDesignTest {
             initialOrders = listOf(secureOrder("listo", EstadoPedido.LISTO_ENTREGA)),
             operationDelayMillis = 0L
         )
-        val holder = repartidorHolder(this, repository)
+        val holder = repartidorHolder(holderScope(), repository)
 
         holder.onEvent(RepartidorScreenEvent.Load)
         advanceUntilIdle()
@@ -137,7 +137,7 @@ class P8SecurityAndDesignTest {
 
     @Test
     fun cierre_de_sesion_limpia_estado_visible_del_cliente() = runTest {
-        val holder = clienteHolder(this)
+        val holder = clienteHolder(holderScope())
 
         holder.onEvent(ClienteScreenEvent.Load)
         advanceUntilIdle()
@@ -157,7 +157,7 @@ class P8SecurityAndDesignTest {
 
     @Test
     fun cambio_de_cuenta_no_conserva_datos_del_cliente_anterior() = runTest {
-        val holder = clienteHolder(this)
+        val holder = clienteHolder(holderScope())
 
         holder.onEvent(ClienteScreenEvent.AddProduct(FakeData.productos.first().id))
         advanceUntilIdle()
@@ -184,7 +184,7 @@ class P8SecurityAndDesignTest {
 
     @Test
     fun carrito_mantiene_precio_y_total_correctos() = runTest {
-        val holder = clienteHolder(this)
+        val holder = clienteHolder(holderScope())
 
         holder.onEvent(ClienteScreenEvent.AddProduct(FakeData.productos.first().id))
         advanceUntilIdle()
@@ -198,7 +198,7 @@ class P8SecurityAndDesignTest {
 
     @Test
     fun agregar_producto_permanece_en_catalogo() = runTest {
-        val holder = clienteHolder(this)
+        val holder = clienteHolder(holderScope())
 
         holder.onEvent(ClienteScreenEvent.AddProduct(FakeData.productos.first().id))
         advanceUntilIdle()

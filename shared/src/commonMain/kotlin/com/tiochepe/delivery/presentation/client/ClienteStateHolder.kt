@@ -4,6 +4,7 @@ import com.tiochepe.delivery.core.AppError
 import com.tiochepe.delivery.core.AppResult
 import com.tiochepe.delivery.core.toUserMessage
 import com.tiochepe.delivery.domain.model.ItemCarrito
+import com.tiochepe.delivery.domain.model.Pedido
 import com.tiochepe.delivery.domain.model.RolUsuario
 import com.tiochepe.delivery.domain.usecase.AgregarProductoUseCase
 import com.tiochepe.delivery.domain.usecase.CalcularSubtotalCarritoUseCase
@@ -22,6 +23,7 @@ import com.tiochepe.delivery.presentation.common.toUi
 import com.tiochepe.delivery.presentation.common.toUiForRole
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -30,6 +32,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -55,8 +58,11 @@ class ClienteStateHolder(
     private var confirmationInProgress = false
     private var historyWasLoaded = false
     private var lastHistoryOrders: List<PedidoUi> = emptyList()
+    private var historyJob: Job? = null
 
     fun clearPrivateState() {
+        historyJob?.cancel()
+        historyJob = null
         cart = emptyList()
         confirmationInProgress = false
         historyWasLoaded = false
@@ -101,24 +107,40 @@ class ClienteStateHolder(
         }
     }
 
+    /** Escucha "Mis pedidos" en tiempo real; reemplaza la escucha anterior si existia. */
     private fun loadHistory() {
-        scope.launch {
+        historyJob?.cancel()
+        historyJob = scope.launch {
             _state.update { it.copy(historyState = UiState.Loading, isBusy = true) }
             delay(loadDelayMillis)
-            when (val result = safeResult { consultarPedidos(RolUsuario.CLIENTE) }) {
-                is AppResult.Failure -> _state.update {
-                    it.copy(historyState = UiState.Error(result.error, result.error.canRetryRead()), isBusy = false)
+            var firstEmission = true
+            consultarPedidos.observar(RolUsuario.CLIENTE)
+                .catch { emit(AppResult.Failure(AppError.ServerError)) }
+                .collect { result ->
+                    val releaseBusy = firstEmission
+                    firstEmission = false
+                    onHistoryResult(result, releaseBusy)
                 }
-                is AppResult.Success -> {
-                    val currentOrders = result.data.map { order -> order.toUiForRole(RolUsuario.CLIENTE) }
-                    val alerts = inAppOrderAlerts(RolUsuario.CLIENTE, lastHistoryOrders, currentOrders, historyWasLoaded)
-                    historyWasLoaded = true
-                    lastHistoryOrders = currentOrders
-                    _state.update {
-                        it.copy(historyState = currentOrders.toListUiState(), isBusy = false)
-                    }
-                    alerts.forEach { message -> showMessage(message) }
+        }
+    }
+
+    private suspend fun onHistoryResult(result: AppResult<List<Pedido>>, releaseBusy: Boolean) {
+        when (result) {
+            is AppResult.Failure -> _state.update {
+                it.copy(
+                    historyState = UiState.Error(result.error, result.error.canRetryRead()),
+                    isBusy = if (releaseBusy) false else it.isBusy
+                )
+            }
+            is AppResult.Success -> {
+                val currentOrders = result.data.map { order -> order.toUiForRole(RolUsuario.CLIENTE) }
+                val alerts = inAppOrderAlerts(RolUsuario.CLIENTE, lastHistoryOrders, currentOrders, historyWasLoaded)
+                historyWasLoaded = true
+                lastHistoryOrders = currentOrders
+                _state.update {
+                    it.copy(historyState = currentOrders.toListUiState(), isBusy = if (releaseBusy) false else it.isBusy)
                 }
+                alerts.forEach { message -> showMessage(message) }
             }
         }
     }
@@ -236,7 +258,8 @@ class ClienteStateHolder(
                     }
                     refreshCart(isBusy = true)
                     showMessage("Pedido registrado correctamente.")
-                    loadHistory()
+                    // Si "Mis pedidos" ya se escucha en tiempo real, el pedido nuevo aparece solo.
+                    if (historyJob?.isActive != true) loadHistory()
                 }
             }
             confirmationInProgress = false

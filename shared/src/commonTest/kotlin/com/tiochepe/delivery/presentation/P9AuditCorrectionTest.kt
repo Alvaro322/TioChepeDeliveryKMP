@@ -49,7 +49,7 @@ class P9AuditCorrectionTest {
 
     @Test
     fun cliente_selecciona_metodo_de_pago_y_observacion() = runTest {
-        val holder = clienteHolder(this)
+        val holder = clienteHolder(holderScope())
 
         holder.onEvent(ClienteScreenEvent.PaymentMethodChanged(MetodoPagoPedido.YAPE))
         holder.onEvent(ClienteScreenEvent.OrderObservationChanged("sin ají"))

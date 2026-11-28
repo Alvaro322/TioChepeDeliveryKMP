@@ -13,8 +13,8 @@ No se implementan push notifications, WorkManager ni servicios en segundo plano.
 
 ## Eficiencia
 
-La app consulta datos cuando el usuario carga o refresca una pantalla. Esto evita procesos permanentes, reduce consumo y mantiene la implementacion defendible para una entrega academica.
+Las bandejas de pedidos mantienen un listener Firestore solo mientras la pantalla esta abierta (se cancela al cambiar de modulo o cerrar sesion). Cada cambio relee items e historial de los pedidos visibles, por lo que el consumo depende de cuantos pedidos hay en la bandeja. El catalogo y el panel admin se consultan al cargar o refrescar.
 
 ## Mejora futura
 
-Si se requiere observacion continua, se debe implementar por pantalla, cancelar listeners al salir, medir consumo y agregar pruebas negativas. Push notifications deben evaluarse con FCM, permisos Android modernos y reglas de frecuencia.
+Medir el consumo real de lecturas de los listeners y agregar pruebas negativas. Push notifications deben evaluarse con FCM, permisos Android modernos y reglas de frecuencia.
