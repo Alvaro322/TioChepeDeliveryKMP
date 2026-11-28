@@ -1,0 +1,24 @@
+# Checklist video final
+
+- [ ] Login actual con logo.
+- [ ] Registro cliente.
+- [ ] Cliente ve catalogo.
+- [ ] Cliente agrega varios productos.
+- [ ] Cliente selecciona metodo de pago.
+- [ ] Cliente escribe observacion.
+- [ ] Cliente registra pedido.
+- [ ] Firestore muestra pedido.
+- [ ] Firestore muestra `metodoPago`.
+- [ ] Firestore muestra `observacionCliente`.
+- [ ] Recepcion confirma pedido.
+- [ ] Cocina avanza estado y no ve datos sensibles de entrega.
+- [ ] Repartidor toma pedido.
+- [ ] Firestore muestra `repartidorId`.
+- [ ] Firestore muestra `repartidorNombre`.
+- [ ] Repartidor entrega pedido.
+- [ ] Admin revisa dashboard.
+- [ ] Firestore muestra `historialEstados`.
+- [ ] Firebase Console muestra reglas publicadas.
+- [ ] README corregido.
+- [ ] APK debug generado.
+- [ ] Explicacion de limitaciones honestas.

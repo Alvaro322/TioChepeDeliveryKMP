@@ -1,0 +1,289 @@
+package com.tiochepe.delivery.presentation.client
+
+import com.tiochepe.delivery.core.AppError
+import com.tiochepe.delivery.core.AppResult
+import com.tiochepe.delivery.core.toUserMessage
+import com.tiochepe.delivery.domain.model.ItemCarrito
+import com.tiochepe.delivery.domain.model.RolUsuario
+import com.tiochepe.delivery.domain.usecase.AgregarProductoUseCase
+import com.tiochepe.delivery.domain.usecase.CalcularSubtotalCarritoUseCase
+import com.tiochepe.delivery.domain.usecase.CalcularTotalPedidoUseCase
+import com.tiochepe.delivery.domain.usecase.CambiarCantidadCarritoUseCase
+import com.tiochepe.delivery.domain.usecase.CargarCatalogoUseCase
+import com.tiochepe.delivery.domain.usecase.ConfirmarPedidoUseCase
+import com.tiochepe.delivery.domain.usecase.ConsultarPedidosPorRolUseCase
+import com.tiochepe.delivery.presentation.UiState
+import com.tiochepe.delivery.presentation.common.PedidoUi
+import com.tiochepe.delivery.presentation.common.asSoles
+import com.tiochepe.delivery.presentation.common.canRetryRead
+import com.tiochepe.delivery.presentation.common.inAppOrderAlerts
+import com.tiochepe.delivery.presentation.common.toListUiState
+import com.tiochepe.delivery.presentation.common.toUi
+import com.tiochepe.delivery.presentation.common.toUiForRole
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+class ClienteStateHolder(
+    private val cargarCatalogo: CargarCatalogoUseCase,
+    private val agregarProducto: AgregarProductoUseCase,
+    private val cambiarCantidad: CambiarCantidadCarritoUseCase,
+    private val confirmarPedido: ConfirmarPedidoUseCase,
+    private val consultarPedidos: ConsultarPedidosPorRolUseCase,
+    private val calcularSubtotal: CalcularSubtotalCarritoUseCase = CalcularSubtotalCarritoUseCase(),
+    private val calcularTotal: CalcularTotalPedidoUseCase = CalcularTotalPedidoUseCase(),
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
+    private val loadDelayMillis: Long = 350L
+) {
+    private val _state = MutableStateFlow(ClienteScreenState())
+    val state: StateFlow<ClienteScreenState> = _state.asStateFlow()
+
+    private val _effects = MutableSharedFlow<ClienteScreenEffect>()
+    val effects: SharedFlow<ClienteScreenEffect> = _effects.asSharedFlow()
+
+    private var cart: List<ItemCarrito> = emptyList()
+    private var requestCounter = 1
+    private var confirmationInProgress = false
+    private var historyWasLoaded = false
+    private var lastHistoryOrders: List<PedidoUi> = emptyList()
+
+    fun clearPrivateState() {
+        cart = emptyList()
+        confirmationInProgress = false
+        historyWasLoaded = false
+        lastHistoryOrders = emptyList()
+        _state.value = ClienteScreenState()
+    }
+
+    fun onEvent(event: ClienteScreenEvent) {
+        when (event) {
+            ClienteScreenEvent.Load -> loadAll()
+            ClienteScreenEvent.RetryCatalog -> loadCatalog()
+            ClienteScreenEvent.RetryHistory -> loadHistory()
+            is ClienteScreenEvent.SelectSection -> selectSection(event.section)
+            is ClienteScreenEvent.AddProduct -> addProduct(event.productId)
+            is ClienteScreenEvent.IncreaseQuantity -> increaseQuantity(event.productId)
+            is ClienteScreenEvent.DecreaseQuantity -> decreaseQuantity(event.productId)
+            is ClienteScreenEvent.DeliveryAddressChanged -> updateDeliveryAddress(event.value)
+            is ClienteScreenEvent.DeliveryReferenceChanged -> updateDeliveryReference(event.value)
+            is ClienteScreenEvent.PaymentMethodChanged -> updatePaymentMethod(event.value)
+            is ClienteScreenEvent.OrderObservationChanged -> updateOrderObservation(event.value)
+            ClienteScreenEvent.ConfirmOrder -> confirmOrder()
+        }
+    }
+
+    private fun loadAll() {
+        loadCatalog()
+        loadHistory()
+    }
+
+    private fun loadCatalog() {
+        scope.launch {
+            _state.update { it.copy(catalogState = UiState.Loading, isBusy = true) }
+            delay(loadDelayMillis)
+            when (val result = safeResult { cargarCatalogo() }) {
+                is AppResult.Failure -> _state.update {
+                    it.copy(catalogState = UiState.Error(result.error, result.error.canRetryRead()), isBusy = false)
+                }
+                is AppResult.Success -> _state.update {
+                    it.copy(catalogState = result.data.map { product -> product.toUi() }.toListUiState(), isBusy = false)
+                }
+            }
+        }
+    }
+
+    private fun loadHistory() {
+        scope.launch {
+            _state.update { it.copy(historyState = UiState.Loading, isBusy = true) }
+            delay(loadDelayMillis)
+            when (val result = safeResult { consultarPedidos(RolUsuario.CLIENTE) }) {
+                is AppResult.Failure -> _state.update {
+                    it.copy(historyState = UiState.Error(result.error, result.error.canRetryRead()), isBusy = false)
+                }
+                is AppResult.Success -> {
+                    val currentOrders = result.data.map { order -> order.toUiForRole(RolUsuario.CLIENTE) }
+                    val alerts = inAppOrderAlerts(RolUsuario.CLIENTE, lastHistoryOrders, currentOrders, historyWasLoaded)
+                    historyWasLoaded = true
+                    lastHistoryOrders = currentOrders
+                    _state.update {
+                        it.copy(historyState = currentOrders.toListUiState(), isBusy = false)
+                    }
+                    alerts.forEach { message -> showMessage(message) }
+                }
+            }
+        }
+    }
+
+    private fun selectSection(section: ClienteSection) {
+        _state.update { it.copy(selectedSection = section) }
+    }
+
+    private fun addProduct(productId: String) {
+        if (_state.value.isBusy) return
+        scope.launch {
+            _state.update { it.copy(isBusy = true) }
+            when (val result = safeResult { agregarProducto(cart, productId) }) {
+                is AppResult.Failure -> showMessage(result.error.toUserMessage())
+                is AppResult.Success -> {
+                    cart = result.data
+                    refreshCart(isBusy = false)
+                    showMessage("Producto agregado al carrito")
+                    return@launch
+                }
+            }
+            _state.update { it.copy(isBusy = false) }
+        }
+    }
+
+    private fun increaseQuantity(productId: String) {
+        val item = cart.firstOrNull { it.producto.id == productId } ?: return
+        changeQuantity(productId, item.cantidad + 1)
+    }
+
+    private fun decreaseQuantity(productId: String) {
+        val item = cart.firstOrNull { it.producto.id == productId } ?: return
+        if (item.cantidad <= 1) {
+            cart = cart.filterNot { it.producto.id == productId }
+            refreshCart()
+        } else {
+            changeQuantity(productId, item.cantidad - 1)
+        }
+    }
+
+    private fun changeQuantity(productId: String, quantity: Int) {
+        when (val result = cambiarCantidad(cart, productId, quantity)) {
+            is AppResult.Failure -> scope.launch { showMessage(result.error.toUserMessage()) }
+            is AppResult.Success -> {
+                cart = result.data
+                refreshCart()
+            }
+        }
+    }
+
+    private fun updateDeliveryAddress(value: String) {
+        if (_state.value.isBusy) return
+        _state.update { it.copy(direccionEntrega = value, direccionError = null) }
+    }
+
+    private fun updateDeliveryReference(value: String) {
+        if (_state.value.isBusy) return
+        _state.update { it.copy(referenciaEntrega = value) }
+    }
+
+    private fun updatePaymentMethod(value: String) {
+        if (_state.value.isBusy) return
+        _state.update { it.copy(metodoPago = value) }
+    }
+
+    private fun updateOrderObservation(value: String) {
+        if (_state.value.isBusy) return
+        _state.update { it.copy(observacionCliente = value.take(MAX_OBSERVATION_LENGTH)) }
+    }
+
+    private fun confirmOrder() {
+        if (confirmationInProgress || _state.value.isBusy) {
+            scope.launch { showMessage("Espera a que termine la confirmaci\u00F3n actual.") }
+            return
+        }
+        val current = _state.value
+        if (cart.isEmpty()) {
+            scope.launch { showMessage("Agrega al menos un producto al carrito.") }
+            return
+        }
+        if (current.direccionEntrega.trim().isBlank()) {
+            _state.update { it.copy(direccionError = "Ingresa la direcci\u00F3n de entrega.") }
+            scope.launch { showMessage("Ingresa la direcci\u00F3n de entrega.") }
+            return
+        }
+
+        confirmationInProgress = true
+        scope.launch {
+            _state.update { it.copy(isBusy = true, isConfirming = true) }
+            delay(loadDelayMillis)
+            val requestId = "pedido-request-${requestCounter++}"
+            when (val result = safeResult {
+                confirmarPedido(
+                    carrito = cart,
+                    clienteId = CLIENTE_ID,
+                    solicitudId = requestId,
+                    direccionEntrega = current.direccionEntrega,
+                    referenciaEntrega = current.referenciaEntrega,
+                    metodoPago = current.metodoPago,
+                    observacionCliente = current.observacionCliente
+                )
+            }) {
+                is AppResult.Failure -> showOrderCreationError(result.error)
+                is AppResult.Success -> {
+                    cart = emptyList()
+                    _state.update {
+                        it.copy(
+                            selectedSection = ClienteSection.SEGUIMIENTO,
+                            direccionEntrega = "",
+                            referenciaEntrega = "",
+                            metodoPago = com.tiochepe.delivery.domain.model.MetodoPagoPedido.EFECTIVO,
+                            observacionCliente = "",
+                            direccionError = null
+                        )
+                    }
+                    refreshCart(isBusy = true)
+                    showMessage("Pedido registrado correctamente.")
+                    loadHistory()
+                }
+            }
+            confirmationInProgress = false
+            _state.update { it.copy(isBusy = false, isConfirming = false) }
+        }
+    }
+
+    private suspend fun showOrderCreationError(error: AppError) {
+        val message = when (error) {
+            AppError.EmptyOrder -> "Agrega al menos un producto al carrito."
+            is AppError.Validation -> error.message
+            else -> "No se pudo registrar el pedido. Int\u00E9ntalo nuevamente."
+        }
+        showMessage(message)
+    }
+
+    private fun refreshCart(isBusy: Boolean = _state.value.isBusy) {
+        val subtotal = calcularSubtotal(cart)
+        val total = calcularTotal(cart)
+        val delivery = if (cart.isEmpty()) 0L else DELIVERY_CENTIMOS
+        _state.update {
+            it.copy(
+                cartItems = cart.map { item -> item.toUi() },
+                subtotalCentimos = subtotal,
+                subtotalTexto = subtotal.asSoles(),
+                deliveryCentimos = delivery,
+                deliveryTexto = delivery.asSoles(),
+                totalCentimos = total,
+                totalTexto = total.asSoles(),
+                isBusy = isBusy
+            )
+        }
+    }
+
+    private suspend fun showMessage(message: String) {
+        _effects.emit(ClienteScreenEffect.ShowMessage(message))
+    }
+
+    private suspend fun <T> safeResult(block: suspend () -> AppResult<T>): AppResult<T> = try {
+        block()
+    } catch (_: Throwable) {
+        AppResult.Failure(AppError.ServerError)
+    }
+
+    private companion object {
+        const val CLIENTE_ID = "cliente-demo"
+        const val DELIVERY_CENTIMOS = 300L
+        const val MAX_OBSERVATION_LENGTH = 160
+    }
+}

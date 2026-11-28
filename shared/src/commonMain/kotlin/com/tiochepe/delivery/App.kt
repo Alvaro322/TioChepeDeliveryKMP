@@ -1,0 +1,358 @@
+package com.tiochepe.delivery
+
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import com.tiochepe.delivery.di.AppDependencies
+import com.tiochepe.delivery.domain.model.SessionState
+import com.tiochepe.delivery.domain.usecase.AgregarProductoUseCase
+import com.tiochepe.delivery.domain.usecase.CambiarCantidadCarritoUseCase
+import com.tiochepe.delivery.domain.usecase.CambiarEstadoPedidoUseCase
+import com.tiochepe.delivery.domain.usecase.CargarCatalogoUseCase
+import com.tiochepe.delivery.domain.usecase.CerrarSesionUseCase
+import com.tiochepe.delivery.domain.usecase.ConfirmarPedidoUseCase
+import com.tiochepe.delivery.domain.usecase.ConsultarPedidosPorRolUseCase
+import com.tiochepe.delivery.domain.usecase.ConsultarPedidosRecepcionUseCase
+import com.tiochepe.delivery.domain.usecase.ConsultarResumenAdministradorUseCase
+import com.tiochepe.delivery.domain.usecase.EnviarRecuperacionContrasenaUseCase
+import com.tiochepe.delivery.domain.usecase.IniciarSesionUseCase
+import com.tiochepe.delivery.domain.usecase.ObtenerPerfilActualUseCase
+import com.tiochepe.delivery.domain.usecase.RegistrarClienteUseCase
+import com.tiochepe.delivery.domain.usecase.RestaurarSesionUseCase
+import com.tiochepe.delivery.presentation.admin.AdministradorScreen
+import com.tiochepe.delivery.presentation.admin.AdministradorScreenEffect
+import com.tiochepe.delivery.presentation.admin.AdministradorScreenEvent
+import com.tiochepe.delivery.presentation.admin.AdministradorStateHolder
+import com.tiochepe.delivery.presentation.app.AppScreenEffect
+import com.tiochepe.delivery.presentation.app.AppScreenEvent
+import com.tiochepe.delivery.presentation.app.AppStateHolder
+import com.tiochepe.delivery.presentation.app.DemoModule
+import com.tiochepe.delivery.presentation.client.ClienteScreen
+import com.tiochepe.delivery.presentation.client.ClienteScreenEffect
+import com.tiochepe.delivery.presentation.client.ClienteScreenEvent
+import com.tiochepe.delivery.presentation.client.ClienteStateHolder
+import com.tiochepe.delivery.presentation.cocina.CocinaScreen
+import com.tiochepe.delivery.presentation.cocina.CocinaScreenEffect
+import com.tiochepe.delivery.presentation.cocina.CocinaScreenEvent
+import com.tiochepe.delivery.presentation.cocina.CocinaStateHolder
+import com.tiochepe.delivery.presentation.login.LoginEffect
+import com.tiochepe.delivery.presentation.login.LoginEvent
+import com.tiochepe.delivery.presentation.login.LoginScreen
+import com.tiochepe.delivery.presentation.login.LoginStateHolder
+import com.tiochepe.delivery.presentation.register.RegisterEffect
+import com.tiochepe.delivery.presentation.register.RegisterEvent
+import com.tiochepe.delivery.presentation.register.RegisterScreen
+import com.tiochepe.delivery.presentation.register.RegisterStateHolder
+import com.tiochepe.delivery.presentation.recepcion.RecepcionScreen
+import com.tiochepe.delivery.presentation.recepcion.RecepcionScreenEffect
+import com.tiochepe.delivery.presentation.recepcion.RecepcionScreenEvent
+import com.tiochepe.delivery.presentation.recepcion.RecepcionStateHolder
+import com.tiochepe.delivery.presentation.repartidor.RepartidorScreen
+import com.tiochepe.delivery.presentation.repartidor.RepartidorScreenEffect
+import com.tiochepe.delivery.presentation.repartidor.RepartidorScreenEvent
+import com.tiochepe.delivery.presentation.repartidor.RepartidorStateHolder
+import com.tiochepe.delivery.presentation.session.SessionRouter
+import com.tiochepe.delivery.presentation.theme.TioChepeTheme
+
+@Composable
+fun App(dependencies: AppDependencies? = null) {
+    val scope = rememberCoroutineScope()
+    val appDependencies = remember { dependencies ?: AppDependencies.fake() }
+    val productRepository = appDependencies.productRepository
+    val orderRepository = appDependencies.orderRepository
+
+    val iniciarSesion = remember(appDependencies) {
+        IniciarSesionUseCase(appDependencies.authRepository, appDependencies.userRepository)
+    }
+    val obtenerPerfilActual = remember(appDependencies) {
+        ObtenerPerfilActualUseCase(appDependencies.authRepository, appDependencies.userRepository)
+    }
+    val restaurarSesion = remember(appDependencies, obtenerPerfilActual) {
+        RestaurarSesionUseCase(appDependencies.authRepository, obtenerPerfilActual)
+    }
+    val cerrarSesion = remember(appDependencies) { CerrarSesionUseCase(appDependencies.authRepository) }
+    val enviarRecuperacionContrasena = remember(appDependencies) {
+        EnviarRecuperacionContrasenaUseCase(appDependencies.authRepository)
+    }
+    val registrarCliente = remember(appDependencies) {
+        RegistrarClienteUseCase(appDependencies.authRepository, appDependencies.userRepository)
+    }
+
+    val cargarCatalogo = remember(productRepository) { CargarCatalogoUseCase(productRepository) }
+    val agregarProducto = remember(productRepository) { AgregarProductoUseCase(productRepository) }
+    val cambiarCantidad = remember { CambiarCantidadCarritoUseCase() }
+    val confirmarPedido = remember(orderRepository, productRepository) {
+        ConfirmarPedidoUseCase(orderRepository, productRepository = productRepository)
+    }
+    val consultarPedidosPorRol = remember(orderRepository) { ConsultarPedidosPorRolUseCase(orderRepository) }
+    val consultarPedidosRecepcion = remember(orderRepository) { ConsultarPedidosRecepcionUseCase(orderRepository) }
+    val cambiarEstadoPedido = remember(orderRepository) { CambiarEstadoPedidoUseCase(orderRepository) }
+    val consultarResumenAdministrador = remember(productRepository, orderRepository) {
+        ConsultarResumenAdministradorUseCase(productRepository, orderRepository)
+    }
+
+    val loginStateHolder = remember {
+        LoginStateHolder(
+            iniciarSesion = iniciarSesion,
+            enviarRecuperacionContrasena = enviarRecuperacionContrasena,
+            restaurarSesion = restaurarSesion,
+            cerrarSesion = cerrarSesion,
+            scope = scope
+        )
+    }
+    val registerStateHolder = remember {
+        RegisterStateHolder(
+            registrarCliente = registrarCliente,
+            scope = scope
+        )
+    }
+    val appStateHolder = remember { AppStateHolder(scope = scope) }
+    val clienteStateHolder = remember {
+        ClienteStateHolder(
+            cargarCatalogo = cargarCatalogo,
+            agregarProducto = agregarProducto,
+            cambiarCantidad = cambiarCantidad,
+            confirmarPedido = confirmarPedido,
+            consultarPedidos = consultarPedidosPorRol,
+            scope = scope
+        )
+    }
+    val recepcionStateHolder = remember {
+        RecepcionStateHolder(
+            consultarPedidos = consultarPedidosRecepcion,
+            cambiarEstadoPedido = cambiarEstadoPedido,
+            scope = scope
+        )
+    }
+    val cocinaStateHolder = remember {
+        CocinaStateHolder(
+            consultarPedidos = consultarPedidosPorRol,
+            cambiarEstadoPedido = cambiarEstadoPedido,
+            scope = scope
+        )
+    }
+    val repartidorStateHolder = remember {
+        RepartidorStateHolder(
+            consultarPedidos = consultarPedidosPorRol,
+            cambiarEstadoPedido = cambiarEstadoPedido,
+            scope = scope
+        )
+    }
+    val administradorStateHolder = remember {
+        AdministradorStateHolder(
+            consultarResumen = consultarResumenAdministrador,
+            scope = scope
+        )
+    }
+
+    fun clearModuleStates() {
+        clienteStateHolder.clearPrivateState()
+        recepcionStateHolder.clearPrivateState()
+        cocinaStateHolder.clearPrivateState()
+        repartidorStateHolder.clearPrivateState()
+        administradorStateHolder.clearPrivateState()
+    }
+
+    val loginState by loginStateHolder.state.collectAsState()
+    val registerState by registerStateHolder.state.collectAsState()
+    val appState by appStateHolder.state.collectAsState()
+    val clienteState by clienteStateHolder.state.collectAsState()
+    val recepcionState by recepcionStateHolder.state.collectAsState()
+    val cocinaState by cocinaStateHolder.state.collectAsState()
+    val repartidorState by repartidorStateHolder.state.collectAsState()
+    val administradorState by administradorStateHolder.state.collectAsState()
+    var message by remember { mutableStateOf<String?>(null) }
+    var showRegister by remember { mutableStateOf(false) }
+
+    LaunchedEffect(loginStateHolder) {
+        loginStateHolder.onEvent(LoginEvent.RestoreSession)
+    }
+
+    LaunchedEffect(appState.selectedModule, loginState.sessionState) {
+        message = null
+        val session = (loginState.sessionState as? SessionState.Authenticated)?.session ?: return@LaunchedEffect
+        val module = if (appState.selectedModule == DemoModule.SELECTOR) {
+            SessionRouter.moduleFor(session.rol)
+        } else {
+            appState.selectedModule
+        }
+        when (module) {
+            DemoModule.SELECTOR -> Unit
+            DemoModule.CLIENTE -> clienteStateHolder.onEvent(ClienteScreenEvent.Load)
+            DemoModule.RECEPCION -> recepcionStateHolder.onEvent(RecepcionScreenEvent.Load)
+            DemoModule.COCINA -> cocinaStateHolder.onEvent(CocinaScreenEvent.Load)
+            DemoModule.REPARTIDOR -> repartidorStateHolder.onEvent(RepartidorScreenEvent.Load)
+            DemoModule.ADMINISTRADOR -> administradorStateHolder.onEvent(AdministradorScreenEvent.Load)
+        }
+    }
+
+    LaunchedEffect(loginStateHolder) {
+        loginStateHolder.effects.collect { effect ->
+            when (effect) {
+                is LoginEffect.ShowMessage -> message = effect.message
+                is LoginEffect.NavigateToModule -> {
+                    showRegister = false
+                    appStateHolder.onEvent(AppScreenEvent.SelectModule(effect.module))
+                }
+                LoginEffect.SessionClosed -> {
+                    showRegister = false
+                    clearModuleStates()
+                    appStateHolder.onEvent(AppScreenEvent.BackToSelector)
+                    message = null
+                }
+            }
+        }
+    }
+    LaunchedEffect(registerStateHolder) {
+        registerStateHolder.effects.collect { effect ->
+            when (effect) {
+                is RegisterEffect.ShowMessage -> message = effect.message
+                is RegisterEffect.Registered -> {
+                    showRegister = false
+                    loginStateHolder.onEvent(LoginEvent.AcceptRegisteredSession(effect.session))
+                }
+            }
+        }
+    }
+    LaunchedEffect(appStateHolder) {
+        appStateHolder.effects.collect { effect ->
+            when (effect) {
+                is AppScreenEffect.NavigateToModule -> {
+                    message = when (effect.module) {
+                        DemoModule.SELECTOR -> null
+                        else -> "Módulo ${effect.module.title} cargado."
+                    }
+                }
+            }
+        }
+    }
+    LaunchedEffect(clienteStateHolder) {
+        clienteStateHolder.effects.collect { effect ->
+            when (effect) {
+                is ClienteScreenEffect.ShowMessage -> message = effect.message
+            }
+        }
+    }
+    LaunchedEffect(recepcionStateHolder) {
+        recepcionStateHolder.effects.collect { effect ->
+            when (effect) {
+                is RecepcionScreenEffect.ShowMessage -> message = effect.message
+            }
+        }
+    }
+    LaunchedEffect(cocinaStateHolder) {
+        cocinaStateHolder.effects.collect { effect ->
+            when (effect) {
+                is CocinaScreenEffect.ShowMessage -> message = effect.message
+            }
+        }
+    }
+    LaunchedEffect(repartidorStateHolder) {
+        repartidorStateHolder.effects.collect { effect ->
+            when (effect) {
+                is RepartidorScreenEffect.ShowMessage -> message = effect.message
+            }
+        }
+    }
+    LaunchedEffect(administradorStateHolder) {
+        administradorStateHolder.effects.collect { effect ->
+            when (effect) {
+                is AdministradorScreenEffect.ShowMessage -> message = effect.message
+            }
+        }
+    }
+
+    TioChepeTheme {
+        Surface(modifier = Modifier.fillMaxSize()) {
+            val session = (loginState.sessionState as? SessionState.Authenticated)?.session
+            if (session == null) {
+                if (showRegister) {
+                    RegisterScreen(
+                        state = registerState,
+                        onEvent = registerStateHolder::onEvent,
+                        onBackToLogin = {
+                            registerStateHolder.onEvent(RegisterEvent.Reset)
+                            showRegister = false
+                            message = null
+                        }
+                    )
+                } else {
+                    LoginScreen(
+                        state = loginState,
+                        onEvent = loginStateHolder::onEvent,
+                        onRegisterRequested = {
+                            registerStateHolder.onEvent(RegisterEvent.Reset)
+                            showRegister = true
+                            message = null
+                        }
+                    )
+                }
+            } else {
+                val module = if (appState.selectedModule == DemoModule.SELECTOR) {
+                    SessionRouter.moduleFor(session.rol)
+                } else {
+                    appState.selectedModule
+                }
+                val sessionName = session.nombre
+                val sessionRole = SessionRouter.roleLabel(session.rol)
+                val signOut = { loginStateHolder.onEvent(LoginEvent.SignOut) }
+                when (module) {
+                    DemoModule.SELECTOR -> Unit
+                    DemoModule.CLIENTE -> ClienteScreen(
+                        state = clienteState,
+                        message = message,
+                        onBack = null,
+                        sessionName = sessionName,
+                        sessionRole = sessionRole,
+                        onSignOut = signOut,
+                        onEvent = clienteStateHolder::onEvent
+                    )
+                    DemoModule.RECEPCION -> RecepcionScreen(
+                        state = recepcionState,
+                        message = message,
+                        onBack = null,
+                        sessionName = sessionName,
+                        sessionRole = sessionRole,
+                        onSignOut = signOut,
+                        onEvent = recepcionStateHolder::onEvent
+                    )
+                    DemoModule.COCINA -> CocinaScreen(
+                        state = cocinaState,
+                        message = message,
+                        onBack = null,
+                        sessionName = sessionName,
+                        sessionRole = sessionRole,
+                        onSignOut = signOut,
+                        onEvent = cocinaStateHolder::onEvent
+                    )
+                    DemoModule.REPARTIDOR -> RepartidorScreen(
+                        state = repartidorState,
+                        message = message,
+                        onBack = null,
+                        sessionName = sessionName,
+                        sessionRole = sessionRole,
+                        onSignOut = signOut,
+                        onEvent = repartidorStateHolder::onEvent
+                    )
+                    DemoModule.ADMINISTRADOR -> AdministradorScreen(
+                        state = administradorState,
+                        message = message,
+                        onBack = null,
+                        sessionName = sessionName,
+                        sessionRole = sessionRole,
+                        onSignOut = signOut,
+                        onEvent = administradorStateHolder::onEvent
+                    )
+                }
+            }
+        }
+    }
+}

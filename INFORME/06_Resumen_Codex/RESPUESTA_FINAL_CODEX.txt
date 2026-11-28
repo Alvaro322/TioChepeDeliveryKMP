@@ -1,0 +1,12 @@
+﻿proyecto: Tío Chepe Delivery
+stack: Kotlin Multiplatform, Compose Multiplatform, Firebase Authentication, Cloud Firestore
+Android funcional con Firebase
+iOS estructural pendiente
+APK debug académico
+pruebas: 169 pruebas OK
+reglas Firestore publicadas manualmente por el usuario
+seguimiento por refresco manual
+no push notifications
+administrador como dashboard de supervisión
+limitaciones honestas
+ruta del APK copiado: C:\Users\alvar\OneDrive\Documentos\TioChepeDeliveryKMP\INFORME\05_APK\androidApp-debug.apk
