@@ -49,11 +49,12 @@ class DetallePedidoStateHolder(
     }
 
     private fun cargar(pedidoId: String) {
+        val rol = rolActual
         cargaJob?.cancel()
         _state.value = DetallePedidoState(pedidoId = pedidoId, detalleState = UiState.Loading)
         cargaJob = scope.launch {
             val result = try {
-                obtenerDetallePedido(pedidoId)
+                obtenerDetallePedido(pedidoId, rol)
             } catch (cancellation: kotlinx.coroutines.CancellationException) {
                 throw cancellation
             } catch (_: Throwable) {
@@ -61,7 +62,7 @@ class DetallePedidoStateHolder(
             }
             val nuevoEstado = when (result) {
                 is AppResult.Failure -> UiState.Error(result.error, result.error.canRetryRead())
-                is AppResult.Success -> UiState.Success(result.data.toUiForRole(rolActual))
+                is AppResult.Success -> UiState.Success(result.data.toUiForRole(rol))
             }
             _state.update { current ->
                 // Si el usuario cerro o abrio otro pedido mientras cargaba, se descarta.

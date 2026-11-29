@@ -61,11 +61,11 @@ class P11FinalIntegrationTest {
     }
 
     @Test
-    fun cocina_no_ve_datos_privados_y_repartidor_si_ve_entrega() {
+    fun cocina_no_ve_datos_privados_y_repartidor_asignado_si_ve_entrega() {
         val pedido = order("privacidad", EstadoPedido.CONFIRMADO)
 
         val cocina = pedido.toUiForRole(RolUsuario.COCINA)
-        val repartidor = pedido.copy(estado = EstadoPedido.LISTO_ENTREGA).toUiForRole(RolUsuario.REPARTIDOR)
+        val repartidor = pedido.copy(estado = EstadoPedido.EN_CAMINO).toUiForRole(RolUsuario.REPARTIDOR)
 
         assertNull(cocina.telefonoEntrega)
         assertNull(cocina.direccionEntrega)

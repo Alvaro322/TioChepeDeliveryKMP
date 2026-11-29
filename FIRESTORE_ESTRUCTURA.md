@@ -37,9 +37,6 @@ Campos:
 
 - `clienteId`: string
 - `clienteNombre`: string
-- `clienteTelefono`: string
-- `direccion`: string
-- `referencia`: string
 - `estado`: string
 - `totalCentimos`: number
 - `deliveryCentimos`: number
@@ -53,6 +50,10 @@ Campos:
 - `fechaAsignacion`: timestamp opcional
 - `fechaCreacion`: timestamp servidor
 - `fechaActualizacion`: timestamp servidor
+
+Desde M5 el documento del pedido ya no guarda `clienteTelefono`, `direccion` ni `referencia`
+(ver `pedidos/{pedidoId}/privado/entrega`). Los pedidos creados antes de M5 todavia los tienen
+y la app los usa como respaldo cuando no existe el subdocumento.
 
 Consulta de reportes del admin (M3): lectura única, sin listener, filtrada en Firestore:
 
@@ -74,6 +75,28 @@ pedidos orderBy fechaCreacion desc, __name__ desc limit 30 [startAfter(fecha, id
 
 - Índice automático de campo único; no requiere índice compuesto.
 - Totales del dashboard con agregaciones `count()` / `sum(totalCentimos)` sobre `pedidos`.
+
+## pedidos/{pedidoId}/privado/entrega (M5)
+
+Datos sensibles del cliente, separados del pedido para que cocina no los lea.
+Se crea en el mismo batch que el pedido, sus items y el historial inicial; no se modifica ni se borra.
+
+Campos:
+
+- `clienteTelefono`: string (hasta 30 caracteres; se toma del perfil del cliente)
+- `direccion`: string (1 a 300 caracteres)
+- `referencia`: string (hasta 300 caracteres)
+
+Lectura (`firestore.rules`, `canReadDelivery`):
+
+- cliente dueño del pedido;
+- recepción solo mientras el pedido está `recibido`;
+- repartidor solo si `repartidorId == auth.uid` (después de tomar el pedido);
+- admin;
+- cocina nunca.
+
+La app lo lee en las listas de recepción y repartidor (con caché en memoria, porque no cambia) y
+en el detalle del pedido para cliente y admin. Si no existe (pedido antiguo) usa los campos viejos del pedido.
 
 ## pedidos/{pedidoId}/items
 

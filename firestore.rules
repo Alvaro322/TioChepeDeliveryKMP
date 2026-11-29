@@ -73,6 +73,40 @@ service cloud.firestore {
       );
     }
 
+    // M5: telefono, direccion y referencia viven en pedidos/{id}/privado/entrega.
+    // Cocina no lo lee; recepcion solo mientras el pedido esta "recibido";
+    // el repartidor solo si el pedido esta asignado a el.
+    function canReadDelivery(order) {
+      return isActive() && (
+        (role() == "cliente" && order.clienteId == request.auth.uid) ||
+        (role() == "recepcion" && order.estado == "recibido") ||
+        (role() == "repartidor" && order.get("repartidorId", "") == request.auth.uid) ||
+        role() == "admin"
+      );
+    }
+
+    function deliveryPath(orderId) {
+      return /databases/$(database)/documents/pedidos/$(orderId)/privado/entrega;
+    }
+
+    function validDeliveryCreate(orderId) {
+      return hasRole("cliente") &&
+        orderDataAfter(orderId).clienteId == request.auth.uid &&
+        orderDataAfter(orderId).estado == "recibido" &&
+        request.resource.data.clienteTelefono is string &&
+        request.resource.data.clienteTelefono.size() <= 30 &&
+        request.resource.data.direccion is string &&
+        request.resource.data.direccion.size() > 0 &&
+        request.resource.data.direccion.size() <= 300 &&
+        request.resource.data.referencia is string &&
+        request.resource.data.referencia.size() <= 300 &&
+        request.resource.data.keys().hasOnly([
+          "clienteTelefono",
+          "direccion",
+          "referencia"
+        ]);
+    }
+
     function validTransition(fromStatus, toStatus) {
       return (fromStatus == "recibido" && toStatus in ["confirmado", "cancelado"]) ||
         (fromStatus == "confirmado" && toStatus == "en_preparacion") ||
@@ -148,14 +182,13 @@ service cloud.firestore {
         roleCanMoveTo(request.resource.data.estadoNuevo);
     }
 
-    function validOrderCreate() {
+    function validOrderCreate(orderId) {
       return hasRole("cliente") &&
         request.resource.data.clienteId == request.auth.uid &&
         request.resource.data.estado == "recibido" &&
         request.resource.data.clienteNombre is string &&
-        request.resource.data.clienteTelefono is string &&
-        request.resource.data.direccion is string &&
-        request.resource.data.referencia is string &&
+        // M5: los datos de entrega se crean en el mismo batch en privado/entrega.
+        existsAfter(deliveryPath(orderId)) &&
         request.resource.data.totalCentimos is int &&
         request.resource.data.totalCentimos > 0 &&
         request.resource.data.deliveryCentimos is int &&
@@ -172,9 +205,6 @@ service cloud.firestore {
         request.resource.data.keys().hasOnly([
           "clienteId",
           "clienteNombre",
-          "clienteTelefono",
-          "direccion",
-          "referencia",
           "estado",
           "totalCentimos",
           "deliveryCentimos",
@@ -292,7 +322,7 @@ service cloud.firestore {
 
     match /pedidos/{pedidoId} {
       allow read: if canReadOrder(resource.data);
-      allow create: if validOrderCreate();
+      allow create: if validOrderCreate(pedidoId);
       allow update: if validOrderUpdate();
       allow delete: if false;
 
@@ -308,6 +338,13 @@ service cloud.firestore {
           request.resource.data.precioUnitarioCentimos > 0 &&
           request.resource.data.subtotalCentimos is int &&
           request.resource.data.subtotalCentimos == request.resource.data.precioUnitarioCentimos * request.resource.data.cantidad;
+        allow update, delete: if false;
+      }
+
+      // M5: datos sensibles del cliente. Solo existe el documento "entrega" y no se modifica.
+      match /privado/{privadoId} {
+        allow read: if privadoId == "entrega" && canReadDelivery(orderData(pedidoId));
+        allow create: if privadoId == "entrega" && validDeliveryCreate(pedidoId);
         allow update, delete: if false;
       }
 

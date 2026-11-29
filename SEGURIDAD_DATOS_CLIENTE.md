@@ -17,11 +17,17 @@ Estos datos se usan solo para operar el pedido: identificar la sesión, registra
 
 ## Visibilidad por rol
 
-- Cliente: ve su perfil operativo y sus propios pedidos.
-- Recepción: ve teléfono, dirección y referencia porque confirma pedidos y puede necesitar contactar al cliente.
-- Cocina: no debe ver teléfono, dirección ni referencia; solo productos, cantidades y estado.
-- Repartidor: ve dirección y referencia porque entrega el pedido.
-- Administrador: ve resumen, productos, estados e historial resumido; no ve contraseñas, tokens ni datos internos.
+Desde M5 teléfono, dirección y referencia se guardan en `pedidos/{id}/privado/entrega`,
+no en el documento del pedido. Las reglas de Firestore limitan su lectura:
+
+- Cliente: ve su perfil operativo y sus propios pedidos; los datos de entrega en el detalle del pedido.
+- Recepción: ve teléfono, dirección y referencia solo mientras el pedido está "recibido" (para confirmarlo o contactar al cliente).
+- Cocina: no puede leer teléfono, dirección ni referencia; solo productos, cantidades y estado.
+- Repartidor: ve teléfono, dirección y referencia solo de los pedidos que tomó (`repartidorId` igual a su usuario).
+- Administrador: ve resumen, productos, estados e historial; los datos de entrega solo en el detalle del pedido. No ve contraseñas ni tokens.
+
+Pedidos antiguos (creados antes de M5) conservan los campos en el documento del pedido; la app los
+oculta a cocina con `OrderVisibilityPolicy`, pero para quitarlos de Firestore hay que migrarlos.
 
 ## Protección aplicada en la app
 

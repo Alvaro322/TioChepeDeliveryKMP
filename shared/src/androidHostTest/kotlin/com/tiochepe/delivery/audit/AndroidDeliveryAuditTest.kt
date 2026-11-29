@@ -192,7 +192,7 @@ class AndroidDeliveryAuditTest {
     @Test
     fun reglas_aceptan_resumen_items_al_crear_pedido_m4() {
         val rules = projectRoot().resolve("firestore.rules").readText()
-        val create = rules.substringAfter("function validOrderCreate()").substringBefore("function validOrderUpdate()")
+        val create = rules.substringAfter("function validOrderCreate(orderId)").substringBefore("function validOrderUpdate()")
         assertTrue(create.contains("request.resource.data.resumenItems is string"))
         assertTrue(create.contains("request.resource.data.resumenItems.size() <= 300"))
         assertTrue(create.contains("request.resource.data.cantidadItems is int"))
@@ -201,6 +201,40 @@ class AndroidDeliveryAuditTest {
         // El resumen solo se escribe al crear: la actualizacion de estado no puede tocarlo.
         val update = rules.substringAfter("function validOrderUpdate()").substringBefore("function validProductData")
         assertTrue(!update.contains("resumenItems"))
+    }
+
+    @Test
+    fun reglas_separan_datos_de_entrega_m5() {
+        val rules = projectRoot().resolve("firestore.rules").readText()
+        val create = rules.substringAfter("function validOrderCreate(orderId)").substringBefore("function validOrderUpdate()")
+        // El documento del pedido (que lee cocina) ya no acepta datos sensibles.
+        assertFalse(create.contains("clienteTelefono"))
+        assertFalse(create.contains("\"direccion\""))
+        assertFalse(create.contains("\"referencia\""))
+        assertTrue(create.contains("existsAfter(deliveryPath(orderId))"))
+
+        assertTrue(rules.contains("match /privado/{privadoId}"))
+        val lectura = rules.substringAfter("function canReadDelivery(order)").substringBefore("function deliveryPath")
+        assertFalse(lectura.contains("cocina"))
+        assertTrue(lectura.contains("(role() == \"recepcion\" && order.estado == \"recibido\")"))
+        assertTrue(lectura.contains("order.get(\"repartidorId\", \"\") == request.auth.uid"))
+        assertTrue(lectura.contains("order.clienteId == request.auth.uid"))
+        assertTrue(lectura.contains("role() == \"admin\""))
+        val privado = rules.substringAfter("match /privado/{privadoId}").substringBefore("match /historialEstados")
+        assertTrue(privado.contains("allow update, delete: if false;"))
+    }
+
+    @Test
+    fun repositorio_android_escribe_entrega_en_el_mismo_batch_m5() {
+        val source = projectRoot()
+            .resolve("shared/src/androidMain/kotlin/com/tiochepe/delivery/data/firebase/AndroidFirestoreOrderRepository.kt")
+            .readText()
+        val create = source.substringAfter("override suspend fun createOrder").substringBefore("batch.commit()")
+        assertTrue(create.contains("batch.set(entregaReference(orderReference)"))
+        assertFalse(create.contains("FIELD_CLIENTE_TELEFONO to"))
+        assertFalse(create.contains("FIELD_DIRECCION to"))
+        assertTrue(source.contains("const val PRIVATE_COLLECTION = \"privado\""))
+        assertTrue(source.contains("const val DELIVERY_DOCUMENT = \"entrega\""))
     }
 
     @Test

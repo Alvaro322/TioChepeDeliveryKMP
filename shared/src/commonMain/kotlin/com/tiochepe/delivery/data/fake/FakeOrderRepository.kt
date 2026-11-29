@@ -3,7 +3,11 @@ package com.tiochepe.delivery.data.fake
 import com.tiochepe.delivery.core.AppError
 import com.tiochepe.delivery.core.AppResult
 import com.tiochepe.delivery.domain.model.ConteoPedidos
+import com.tiochepe.delivery.domain.model.AccesoDatosEntrega
 import com.tiochepe.delivery.domain.model.CursorPedidos
+import com.tiochepe.delivery.domain.model.DatosEntrega
+import com.tiochepe.delivery.domain.model.aplicarAccesoEntrega
+import com.tiochepe.delivery.domain.model.sinDatosEntrega
 import com.tiochepe.delivery.domain.model.EstadoPedido
 import com.tiochepe.delivery.domain.model.HistorialEstadoPedido
 import com.tiochepe.delivery.domain.model.MetodoPagoPedido
@@ -42,12 +46,19 @@ class FakeOrderRepository(
     }.toMutableMap()
     private var nextOrderNumber = initialOrders.size + 1
 
+    /**
+     * M5: como pedidos/{id}/privado/entrega. Los pedidos creados guardan aqui sus datos de entrega
+     * y el pedido "principal" queda sin ellos. Los initialOrders con datos son pedidos antiguos
+     * (campos viejos en el documento) y no tienen entrada aqui.
+     */
+    private val entregas = mutableMapOf<String, DatosEntrega>()
+
     override fun observeMyOrders(): Flow<AppResult<List<Pedido>>> {
-        return observeFiltered { it.clienteId == CLIENTE_ID }
+        return observeFiltered(RolUsuario.CLIENTE) { it.clienteId == CLIENTE_ID }
     }
 
     override fun observeOrdersForRole(role: RolUsuario): Flow<AppResult<List<Pedido>>> {
-        return observeFiltered { order -> order.visibleFor(role) }
+        return observeFiltered(role) { order -> order.visibleFor(role) }
     }
 
     override suspend fun createOrder(order: Pedido): AppResult<Pedido> {
@@ -82,7 +93,13 @@ class FakeOrderRepository(
             resumenItems = resumen.texto,
             cantidadItems = resumen.cantidad
         )
-        orders.value = orders.value + created
+        // Igual que el batch de Firestore: pedido sin datos sensibles + privado/entrega aparte.
+        entregas[created.id] = DatosEntrega(
+            telefono = order.telefonoEntrega.orEmpty(),
+            direccion = order.direccionEntrega.orEmpty().trim(),
+            referencia = order.referenciaEntrega.orEmpty().trim()
+        )
+        orders.value = orders.value + created.sinDatosEntrega()
         history[created.id] = listOf(initialHistory)
         return AppResult.Success(created)
     }
@@ -140,13 +157,16 @@ class FakeOrderRepository(
         return AppResult.Success(enRango)
     }
 
-    override suspend fun obtenerDetallePedido(orderId: String): AppResult<Pedido> {
+    override suspend fun obtenerDetallePedido(orderId: String, rol: RolUsuario): AppResult<Pedido> {
         delay(operationDelayMillis)
         readFailureMode.value.toAppError()?.let { return AppResult.Failure(it) }
         val order = orders.value.firstOrNull { it.id == orderId } ?: return AppResult.Failure(AppError.NotFound("pedido"))
         lecturasDetalle++
         val orderHistory = history[orderId].orEmpty()
-        return AppResult.Success(order.copy(historial = orderHistory, ultimoCambio = orderHistory.lastOrNull()))
+        return AppResult.Success(
+            order.copy(historial = orderHistory, ultimoCambio = orderHistory.lastOrNull())
+                .conEntregaPara(rol, enLista = false)
+        )
     }
 
     // Igual que orderBy(fechaCreacion desc, __name__ desc).startAfter(cursor).limit(limite).
@@ -201,7 +221,15 @@ class FakeOrderRepository(
     var lecturasDetalle: Int = 0
         private set
 
+    /** Veces que se leyo privado/entrega (las pruebas verifican que cocina nunca lo pide). */
+    var lecturasEntrega: Int = 0
+        private set
+
+    /** Documentos "principales" tal como quedarian en pedidos/{id} (sin privado/entrega). */
     fun currentOrders(): List<Pedido> = orders.value
+
+    /** Contenido de pedidos/{id}/privado/entrega; null si no existe (pedido antiguo). */
+    fun datosEntregaGuardados(orderId: String): DatosEntrega? = entregas[orderId]
 
     fun historyEntries(orderId: String): List<HistorialEstadoPedido> = history[orderId].orEmpty()
 
@@ -219,6 +247,7 @@ class FakeOrderRepository(
         history.putAll(newOrders.associate { order ->
             order.id to order.historial.ifEmpty { order.ultimoCambio?.let { listOf(it) }.orEmpty() }
         })
+        entregas.clear()
         solicitudIds.clear()
         solicitudIds.addAll(newOrders.mapNotNull { it.solicitudId })
         nextOrderNumber = newOrders.size + 1
@@ -226,11 +255,39 @@ class FakeOrderRepository(
 
     // Igual que un listener de Firestore: emite al inicio y cada vez que cambia el resultado filtrado.
     // Como en Firestore, la lista trae solo el documento del pedido (sin items ni historial).
-    private fun observeFiltered(predicate: (Pedido) -> Boolean): Flow<AppResult<List<Pedido>>> {
+    // M5: ademas aplica las mismas reglas de privado/entrega que Firestore para el rol.
+    private fun observeFiltered(role: RolUsuario, predicate: (Pedido) -> Boolean): Flow<AppResult<List<Pedido>>> {
         return combine(orders, readFailureMode) { current, mode ->
             mode.toAppError()?.let { AppResult.Failure(it) }
-                ?: AppResult.Success(current.filter(predicate).map { it.comoLista() })
+                ?: AppResult.Success(
+                    current.filter(predicate).map { it.comoLista().conEntregaPara(role, enLista = true) }
+                )
         }.distinctUntilChanged()
+    }
+
+    /**
+     * Igual que el repositorio Firebase: lee privado/entrega solo si el rol puede (y, en listas,
+     * solo recepcion y repartidor); sin subdocumento usa los campos viejos; si no puede, los borra.
+     */
+    private fun Pedido.conEntregaPara(role: RolUsuario, enLista: Boolean): Pedido {
+        val usuarioId = usuarioDe(role)
+        val leer = AccesoDatosEntrega.puedeLeer(role, this, usuarioId) &&
+            (!enLista || AccesoDatosEntrega.seLeeEnLista(role))
+        val privado = if (leer) {
+            lecturasEntrega++
+            entregas[id]
+        } else {
+            null
+        }
+        return aplicarAccesoEntrega(role, usuarioId, privado)
+    }
+
+    private fun usuarioDe(role: RolUsuario): String = when (role) {
+        RolUsuario.CLIENTE -> CLIENTE_ID
+        RolUsuario.REPARTIDOR -> currentRepartidorId
+        RolUsuario.RECEPCION -> "recepcion-demo"
+        RolUsuario.COCINA -> "cocina-demo"
+        RolUsuario.ADMIN -> "admin-demo"
     }
 
     private fun Pedido.comoLista(): Pedido = copy(detalles = emptyList(), historial = emptyList(), ultimoCambio = null)

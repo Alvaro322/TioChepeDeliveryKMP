@@ -54,12 +54,15 @@ class P8SecurityAndDesignTest {
     }
 
     @Test
-    fun politica_de_visibilidad_oculta_datos_a_cocina_y_admin() {
-        assertFalse(RolUsuario.COCINA.canViewDeliveryData())
-        assertFalse(RolUsuario.ADMIN.canViewDeliveryData())
-        assertTrue(RolUsuario.CLIENTE.canViewDeliveryData())
-        assertTrue(RolUsuario.RECEPCION.canViewDeliveryData())
-        assertTrue(RolUsuario.REPARTIDOR.canViewDeliveryData())
+    fun politica_de_visibilidad_por_rol_y_estado() {
+        // M5: mismo criterio que pedidos/{id}/privado/entrega en firestore.rules.
+        EstadoPedido.entries.forEach { estado ->
+            assertFalse(RolUsuario.COCINA.canViewDeliveryData(estado))
+            assertTrue(RolUsuario.CLIENTE.canViewDeliveryData(estado))
+            assertTrue(RolUsuario.ADMIN.canViewDeliveryData(estado))
+            assertEquals(estado == EstadoPedido.RECIBIDO, RolUsuario.RECEPCION.canViewDeliveryData(estado))
+            assertEquals(estado == EstadoPedido.EN_CAMINO, RolUsuario.REPARTIDOR.canViewDeliveryData(estado))
+        }
     }
 
     @Test
@@ -73,8 +76,8 @@ class P8SecurityAndDesignTest {
     }
 
     @Test
-    fun repartidor_si_expone_direccion_y_referencia_operativa() {
-        val ui = secureOrder("reparto", EstadoPedido.LISTO_ENTREGA).toUiForRole(RolUsuario.REPARTIDOR)
+    fun repartidor_asignado_si_expone_direccion_y_referencia_operativa() {
+        val ui = secureOrder("reparto", EstadoPedido.EN_CAMINO).toUiForRole(RolUsuario.REPARTIDOR)
 
         assertEquals("999888777", ui.telefonoEntrega)
         assertEquals("Jr. Las Brasas 456", ui.direccionEntrega)
@@ -121,9 +124,14 @@ class P8SecurityAndDesignTest {
     }
 
     @Test
-    fun repartidor_stateholder_muestra_direccion_y_referencia() = runTest {
+    fun repartidor_stateholder_muestra_direccion_y_referencia_de_su_pedido() = runTest {
         val repository = FakeOrderRepository(
-            initialOrders = listOf(secureOrder("listo", EstadoPedido.LISTO_ENTREGA)),
+            initialOrders = listOf(
+                secureOrder("camino", EstadoPedido.EN_CAMINO).copy(
+                    repartidorId = "repartidor-demo",
+                    repartidorNombre = "Repartidor Demo"
+                )
+            ),
             operationDelayMillis = 0L
         )
         val holder = repartidorHolder(holderScope(), repository)

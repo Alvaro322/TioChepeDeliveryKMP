@@ -22,8 +22,12 @@ interface OrderRepository {
 
     suspend fun changeStatus(orderId: String, nextStatus: EstadoPedido): AppResult<Unit>
 
-    /** Lectura unica del pedido con sus items e historial (se usa al abrir el detalle). */
-    suspend fun obtenerDetallePedido(orderId: String): AppResult<Pedido>
+    /**
+     * Lectura unica del pedido con sus items e historial (se usa al abrir el detalle).
+     * M5: lee pedidos/{id}/privado/entrega solo si [rol] puede verlo (ver AccesoDatosEntrega);
+     * si el subdocumento no existe (pedido antiguo) usa los campos viejos del pedido.
+     */
+    suspend fun obtenerDetallePedido(orderId: String, rol: RolUsuario): AppResult<Pedido>
 
     /**
      * Admin: pedidos por fechaCreacion descendente, de [limite] en [limite].

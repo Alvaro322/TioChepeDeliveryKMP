@@ -9,10 +9,14 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
 import com.tiochepe.delivery.core.AppError
 import com.tiochepe.delivery.core.AppResult
+import com.tiochepe.delivery.domain.model.AccesoDatosEntrega
 import com.tiochepe.delivery.domain.model.ConteoPedidos
+import com.tiochepe.delivery.domain.model.DatosEntrega
+import com.tiochepe.delivery.domain.model.aplicarAccesoEntrega
 import com.tiochepe.delivery.domain.model.CursorPedidos
 import com.tiochepe.delivery.domain.model.DetallePedido
 import com.tiochepe.delivery.domain.model.EstadoPedido
@@ -25,6 +29,7 @@ import com.tiochepe.delivery.domain.repository.OrderRepository
 import com.tiochepe.delivery.domain.usecase.GenerarResumenItemsUseCase
 import com.tiochepe.delivery.domain.usecase.ValidarTransicionEstadoUseCase
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.awaitClose
@@ -34,7 +39,9 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.mapLatest
 import java.util.Date
+import java.util.concurrent.ConcurrentHashMap
 
 class AndroidFirestoreOrderRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
@@ -47,7 +54,10 @@ class AndroidFirestoreOrderRepository(
         if (userId == null) {
             emit(AppResult.Failure(AppError.SessionExpired))
         } else {
-            emitAll(observeQuery(firestore.collection(ORDERS_COLLECTION).whereEqualTo(FIELD_CLIENTE_ID, userId)))
+            emitAll(
+                observeQuery(firestore.collection(ORDERS_COLLECTION).whereEqualTo(FIELD_CLIENTE_ID, userId))
+                    .conAccesoEntrega(RolUsuario.CLIENTE, userId)
+            )
         }
     }
 
@@ -58,22 +68,31 @@ class AndroidFirestoreOrderRepository(
                 if (userId == null) {
                     emit(AppResult.Failure(AppError.SessionExpired))
                 } else {
-                    emitAll(observeQuery(firestore.collection(ORDERS_COLLECTION).whereEqualTo(FIELD_CLIENTE_ID, userId)))
+                    emitAll(
+                        observeQuery(firestore.collection(ORDERS_COLLECTION).whereEqualTo(FIELD_CLIENTE_ID, userId))
+                            .conAccesoEntrega(role, userId)
+                    )
                 }
             }
-            RolUsuario.RECEPCION -> emitAll(observeQuery(queryByStatuses(listOf(EstadoPedido.RECIBIDO))))
+            RolUsuario.RECEPCION -> emitAll(
+                observeQuery(queryByStatuses(listOf(EstadoPedido.RECIBIDO)))
+                    .conAccesoEntrega(role, currentUserIdOrNull())
+            )
             RolUsuario.COCINA -> emitAll(
                 observeQuery(queryByStatuses(listOf(EstadoPedido.CONFIRMADO, EstadoPedido.EN_PREPARACION)))
+                    .conAccesoEntrega(role, currentUserIdOrNull())
             )
             RolUsuario.REPARTIDOR -> {
                 val userId = currentUserIdOrNull()
                 if (userId == null) {
                     emit(AppResult.Failure(AppError.SessionExpired))
                 } else {
-                    emitAll(observeRepartidorOrders(userId))
+                    emitAll(observeRepartidorOrders(userId).conAccesoEntrega(role, userId))
                 }
             }
-            RolUsuario.ADMIN -> emitAll(observeQuery(firestore.collection(ORDERS_COLLECTION)))
+            RolUsuario.ADMIN -> emitAll(
+                observeQuery(firestore.collection(ORDERS_COLLECTION)).conAccesoEntrega(role, currentUserIdOrNull())
+            )
         }
     }
 
@@ -95,9 +114,6 @@ class AndroidFirestoreOrderRepository(
                 val orderData = mapOf(
                     FIELD_CLIENTE_ID to userId,
                     FIELD_CLIENTE_NOMBRE to clientProfile.nombre,
-                    FIELD_CLIENTE_TELEFONO to clientProfile.telefono,
-                    FIELD_DIRECCION to order.direccionEntrega.orEmpty(),
-                    FIELD_REFERENCIA to order.referenciaEntrega.orEmpty(),
                     FIELD_ESTADO to EstadoPedido.RECIBIDO.toFirestoreValue(),
                     FIELD_TOTAL_CENTIMOS to order.totalCentimos,
                     FIELD_DELIVERY_CENTIMOS to deliveryCentimos,
@@ -109,8 +125,16 @@ class AndroidFirestoreOrderRepository(
                     FIELD_FECHA_ACTUALIZACION to FieldValue.serverTimestamp()
                 )
 
+                // M5: telefono, direccion y referencia van en pedidos/{id}/privado/entrega (cocina no lo lee).
+                val datosEntrega = DatosEntrega(
+                    telefono = clientProfile.telefono,
+                    direccion = order.direccionEntrega.orEmpty().trim(),
+                    referencia = order.referenciaEntrega.orEmpty().trim()
+                )
+
                 val batch = firestore.batch()
                 batch.set(orderReference, orderData)
+                batch.set(entregaReference(orderReference), datosEntrega.toFirestoreData())
                 order.detalles.forEach { detail ->
                     val itemReference = orderReference.collection(ITEMS_COLLECTION).document(detail.productoId)
                     batch.set(
@@ -142,7 +166,9 @@ class AndroidFirestoreOrderRepository(
                     order.copy(
                         id = orderReference.id,
                         clienteId = userId,
-                        telefonoEntrega = clientProfile.telefono,
+                        telefonoEntrega = datosEntrega.telefono,
+                        direccionEntrega = datosEntrega.direccion,
+                        referenciaEntrega = datosEntrega.referencia,
                         estado = EstadoPedido.RECIBIDO,
                         metodoPago = metodoPago,
                         observacionCliente = order.observacionCliente.trim(),
@@ -230,17 +256,26 @@ class AndroidFirestoreOrderRepository(
         AppResult.Failure(AndroidFirebaseErrorMapper.map(throwable))
     }
 
-    /** Detalle: 1 lectura del pedido + items + historial en paralelo. Solo al abrir el detalle. */
-    override suspend fun obtenerDetallePedido(orderId: String): AppResult<Pedido> = try {
+    /**
+     * Detalle: 1 lectura del pedido + items + historial en paralelo. Solo al abrir el detalle.
+     * M5: privado/entrega se lee en paralelo solo si el rol puede verlo (cocina nunca lo pide).
+     */
+    override suspend fun obtenerDetallePedido(orderId: String, rol: RolUsuario): AppResult<Pedido> = try {
         val orderReference = firestore.collection(ORDERS_COLLECTION).document(orderId)
         val snapshot = orderReference.get().awaitTask()
-        if (!snapshot.exists()) {
+        val base = if (snapshot.exists()) snapshot.toPedido() else null
+        if (base == null) {
             AppResult.Failure(AppError.NotFound("pedido"))
         } else {
+            val userId = currentUserIdOrNull()
             coroutineScope {
                 val items = async { loadItems(orderReference) }
                 val history = async { loadHistory(orderReference) }
+                val entrega = async {
+                    if (AccesoDatosEntrega.puedeLeer(rol, base, userId)) loadDatosEntrega(orderReference) else null
+                }
                 val pedido = snapshot.toPedido(items.await(), history.await())
+                    ?.aplicarAccesoEntrega(rol, userId, entrega.await())
                 if (pedido == null) AppResult.Failure(AppError.NotFound("pedido")) else AppResult.Success(pedido)
             }
         }
@@ -370,6 +405,81 @@ class AndroidFirestoreOrderRepository(
         awaitClose { registration.remove() }
     }
 
+    /**
+     * M5: deja en cada pedido de la lista solo los datos de entrega que el rol puede ver.
+     * Recepcion y repartidor leen privado/entrega (con cache, porque el documento no cambia);
+     * cliente, cocina y admin no lo leen en las listas.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun Flow<AppResult<List<Pedido>>>.conAccesoEntrega(
+        rol: RolUsuario,
+        userId: String?
+    ): Flow<AppResult<List<Pedido>>> = mapLatest { result ->
+        when (result) {
+            is AppResult.Failure -> result
+            is AppResult.Success -> AppResult.Success(
+                coroutineScope {
+                    result.data.map { pedido ->
+                        async {
+                            val privado = if (
+                                AccesoDatosEntrega.seLeeEnLista(rol) &&
+                                AccesoDatosEntrega.puedeLeer(rol, pedido, userId)
+                            ) {
+                                datosEntregaEnCache(pedido.id, userId)
+                            } else {
+                                null
+                            }
+                            pedido.aplicarAccesoEntrega(rol, userId, privado)
+                        }
+                    }.awaitAll()
+                }
+            )
+        }
+    }
+
+    /**
+     * El subdocumento no se modifica despues de crearse (reglas: update false), por eso se guarda
+     * en memoria por usuario y pedido. Si la lectura falla no se guarda y quedan los campos viejos.
+     */
+    private suspend fun datosEntregaEnCache(orderId: String, userId: String?): DatosEntrega? {
+        val clave = "${userId.orEmpty()}/$orderId"
+        cacheEntrega[clave]?.let { guardado -> return guardado.datos }
+        return try {
+            val datos = loadDatosEntrega(firestore.collection(ORDERS_COLLECTION).document(orderId))
+            cacheEntrega[clave] = EntregaEnCache(datos)
+            datos
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /** null si el subdocumento no existe (pedido antiguo) o si las reglas lo niegan. */
+    private suspend fun loadDatosEntrega(orderReference: DocumentReference): DatosEntrega? = try {
+        val snapshot = entregaReference(orderReference).get().awaitTask()
+        if (!snapshot.exists()) {
+            null
+        } else {
+            DatosEntrega(
+                telefono = snapshot.getString(FIELD_CLIENTE_TELEFONO).orEmpty(),
+                direccion = snapshot.getString(FIELD_DIRECCION).orEmpty(),
+                referencia = snapshot.getString(FIELD_REFERENCIA).orEmpty()
+            )
+        }
+    } catch (denied: FirebaseFirestoreException) {
+        if (denied.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) null else throw denied
+    }
+
+    private fun entregaReference(orderReference: DocumentReference): DocumentReference =
+        orderReference.collection(PRIVATE_COLLECTION).document(DELIVERY_DOCUMENT)
+
+    private fun DatosEntrega.toFirestoreData(): Map<String, Any> = mapOf(
+        FIELD_CLIENTE_TELEFONO to telefono,
+        FIELD_DIRECCION to direccion,
+        FIELD_REFERENCIA to referencia
+    )
+
     private fun sortByNewest(documents: List<DocumentSnapshot>): List<DocumentSnapshot> = documents.sortedWith(
         compareByDescending<DocumentSnapshot> { document ->
             document.getTimestamp(FIELD_FECHA_CREACION)?.toDate()?.time ?: 0L
@@ -443,6 +553,7 @@ class AndroidFirestoreOrderRepository(
         return Pedido(
             id = id,
             clienteId = getString(FIELD_CLIENTE_ID).orEmpty(),
+            // Campos viejos: solo existen en pedidos anteriores a M5 (los nuevos usan privado/entrega).
             telefonoEntrega = getString(FIELD_CLIENTE_TELEFONO),
             direccionEntrega = getString(FIELD_DIRECCION),
             referenciaEntrega = getString(FIELD_REFERENCIA),
@@ -505,6 +616,10 @@ class AndroidFirestoreOrderRepository(
 
     private fun currentUserIdOrNull(): String? = auth.currentUser?.uid
 
+    private class EntregaEnCache(val datos: DatosEntrega?)
+
+    private val cacheEntrega = ConcurrentHashMap<String, EntregaEnCache>()
+
     private data class ClientProfile(
         val nombre: String,
         val telefono: String
@@ -520,6 +635,8 @@ class AndroidFirestoreOrderRepository(
         const val ORDERS_COLLECTION = "pedidos"
         const val ITEMS_COLLECTION = "items"
         const val HISTORY_COLLECTION = "historialEstados"
+        const val PRIVATE_COLLECTION = "privado"
+        const val DELIVERY_DOCUMENT = "entrega"
         const val ROL_CLIENTE = "cliente"
         const val INITIAL_HISTORY_OBSERVATION = "Pedido registrado por el cliente"
 

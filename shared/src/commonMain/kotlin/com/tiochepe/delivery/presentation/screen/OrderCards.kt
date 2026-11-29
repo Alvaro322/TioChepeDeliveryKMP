@@ -55,7 +55,9 @@ fun OrderCard(
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             OrderHeader(order)
-            if (showDeliveryData) {
+            // M5: las listas del cliente (y del repartidor antes de tomar el pedido) no traen
+            // privado/entrega; en ese caso no se muestra el bloque en vez de "No registrado".
+            if (showDeliveryData && (order.telefonoEntrega != null || order.direccionEntrega != null)) {
                 DeliveryInfo(order)
             }
             OrderMeta(order)

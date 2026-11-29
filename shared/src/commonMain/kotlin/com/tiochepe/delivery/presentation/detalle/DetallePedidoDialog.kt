@@ -44,6 +44,7 @@ fun DetallePedidoDialog(
                             fontWeight = FontWeight.Black
                         )
                         pedido.metodoPago?.let { Text("Pago: $it") }
+                        pedido.telefonoEntrega?.takeIf { it.isNotBlank() }?.let { Text("Teléfono: $it") }
                         pedido.direccionEntrega?.let { Text("Dirección: $it") }
                         pedido.referenciaEntrega?.takeIf { it.isNotBlank() }?.let { Text("Referencia: $it") }
                         pedido.observacionCliente?.let { Text("Observación: $it") }

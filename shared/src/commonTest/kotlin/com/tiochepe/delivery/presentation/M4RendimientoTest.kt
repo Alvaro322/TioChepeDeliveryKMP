@@ -89,7 +89,7 @@ class M4RendimientoTest {
         val repository = FakeOrderRepository(operationDelayMillis = 0L)
         val creado = repository.createOrder(nuevoPedido(detalle("p1", "Pollo 1/4", 2))) as AppResult.Success
 
-        val detalle = ObtenerDetallePedidoUseCase(repository)(creado.data.id)
+        val detalle = ObtenerDetallePedidoUseCase(repository)(creado.data.id, RolUsuario.CLIENTE)
         assertTrue(detalle is AppResult.Success)
         assertEquals(1, detalle.data.detalles.size)
         assertEquals(EstadoPedido.RECIBIDO, detalle.data.historial.single().estadoNuevo)
@@ -99,7 +99,7 @@ class M4RendimientoTest {
     @Test
     fun detalle_de_pedido_inexistente_devuelve_not_found() = runTest {
         val repository = FakeOrderRepository(operationDelayMillis = 0L)
-        val result = ObtenerDetallePedidoUseCase(repository)("no-existe")
+        val result = ObtenerDetallePedidoUseCase(repository)("no-existe", RolUsuario.ADMIN)
         assertTrue(result is AppResult.Failure)
         assertTrue(result.error is AppError.NotFound)
     }
