@@ -16,5 +16,7 @@ data class Pedido(
     val repartidorNombre: String? = null,
     val historial: List<HistorialEstadoPedido> = emptyList(),
     val solicitudId: String? = null,
-    val ultimoCambio: HistorialEstadoPedido? = null
+    val ultimoCambio: HistorialEstadoPedido? = null,
+    /** fechaCreacion de Firestore en milisegundos (UTC); null si aun no la asigna el servidor. */
+    val fechaCreacionMillis: Long? = null
 )

@@ -35,6 +35,11 @@ import com.tiochepe.delivery.presentation.admin.AdministradorScreen
 import com.tiochepe.delivery.presentation.admin.AdministradorScreenEffect
 import com.tiochepe.delivery.presentation.admin.AdministradorScreenEvent
 import com.tiochepe.delivery.presentation.admin.AdministradorStateHolder
+import com.tiochepe.delivery.presentation.admin.ReportesAdminEffect
+import com.tiochepe.delivery.presentation.admin.ReportesAdminEvent
+import com.tiochepe.delivery.presentation.admin.ReportesAdminStateHolder
+import com.tiochepe.delivery.presentation.common.rememberCompartidorArchivos
+import com.tiochepe.delivery.domain.usecase.ConsultarReporteVentasUseCase
 import com.tiochepe.delivery.presentation.app.AppScreenEffect
 import com.tiochepe.delivery.presentation.app.AppScreenEvent
 import com.tiochepe.delivery.presentation.app.AppStateHolder
@@ -106,6 +111,8 @@ fun App(dependencies: AppDependencies? = null) {
     val guardarProducto = remember(productRepository) { GuardarProductoUseCase(productRepository) }
     val cambiarDisponibilidadProducto = remember(productRepository) { CambiarDisponibilidadProductoUseCase(productRepository) }
     val eliminarProducto = remember(productRepository) { EliminarProductoUseCase(productRepository) }
+    val consultarReporteVentas = remember(orderRepository) { ConsultarReporteVentasUseCase(orderRepository) }
+    val compartidorArchivos = rememberCompartidorArchivos()
 
     val loginStateHolder = remember {
         LoginStateHolder(
@@ -164,6 +171,12 @@ fun App(dependencies: AppDependencies? = null) {
             scope = scope
         )
     }
+    val reportesStateHolder = remember {
+        ReportesAdminStateHolder(
+            consultarReporte = consultarReporteVentas,
+            scope = scope
+        )
+    }
 
     fun clearModuleStates() {
         clienteStateHolder.clearPrivateState()
@@ -171,6 +184,7 @@ fun App(dependencies: AppDependencies? = null) {
         cocinaStateHolder.clearPrivateState()
         repartidorStateHolder.clearPrivateState()
         administradorStateHolder.clearPrivateState()
+        reportesStateHolder.clearPrivateState()
     }
 
     val loginState by loginStateHolder.state.collectAsState()
@@ -181,6 +195,7 @@ fun App(dependencies: AppDependencies? = null) {
     val cocinaState by cocinaStateHolder.state.collectAsState()
     val repartidorState by repartidorStateHolder.state.collectAsState()
     val administradorState by administradorStateHolder.state.collectAsState()
+    val reportesState by reportesStateHolder.state.collectAsState()
     var message by remember { mutableStateOf<String?>(null) }
     var showRegister by remember { mutableStateOf(false) }
 
@@ -202,7 +217,10 @@ fun App(dependencies: AppDependencies? = null) {
             DemoModule.RECEPCION -> recepcionStateHolder.onEvent(RecepcionScreenEvent.Load)
             DemoModule.COCINA -> cocinaStateHolder.onEvent(CocinaScreenEvent.Load)
             DemoModule.REPARTIDOR -> repartidorStateHolder.onEvent(RepartidorScreenEvent.Load)
-            DemoModule.ADMINISTRADOR -> administradorStateHolder.onEvent(AdministradorScreenEvent.Load)
+            DemoModule.ADMINISTRADOR -> {
+                administradorStateHolder.onEvent(AdministradorScreenEvent.Load)
+                reportesStateHolder.onEvent(ReportesAdminEvent.Cargar)
+            }
         }
     }
 
@@ -278,6 +296,17 @@ fun App(dependencies: AppDependencies? = null) {
         administradorStateHolder.effects.collect { effect ->
             when (effect) {
                 is AdministradorScreenEffect.ShowMessage -> message = effect.message
+            }
+        }
+    }
+    LaunchedEffect(reportesStateHolder) {
+        reportesStateHolder.effects.collect { effect ->
+            when (effect) {
+                is ReportesAdminEffect.ShowMessage -> message = effect.message
+                is ReportesAdminEffect.CompartirCsv -> {
+                    val compartido = compartidorArchivos.compartirCsv(effect.archivo.nombreArchivo, effect.archivo.contenido)
+                    if (!compartido) message = ReportesAdminStateHolder.MENSAJE_EXPORTAR_NO_DISPONIBLE
+                }
             }
         }
     }
@@ -361,6 +390,8 @@ fun App(dependencies: AppDependencies? = null) {
                         sessionName = sessionName,
                         sessionRole = sessionRole,
                         onSignOut = signOut,
+                        reportes = reportesState,
+                        onReportesEvent = reportesStateHolder::onEvent,
                         onEvent = administradorStateHolder::onEvent
                     )
                 }

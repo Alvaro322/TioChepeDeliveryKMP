@@ -14,4 +14,10 @@ interface OrderRepository {
     suspend fun createOrder(order: Pedido): AppResult<Pedido>
 
     suspend fun changeStatus(orderId: String, nextStatus: EstadoPedido): AppResult<Unit>
+
+    /**
+     * Lectura unica (sin listener) de los pedidos con fechaCreacion en [desdeMillis, hastaMillis).
+     * Solo para admin: el filtro se hace en Firestore, no en el telefono.
+     */
+    suspend fun consultarPedidosPorFecha(desdeMillis: Long, hastaMillis: Long): AppResult<List<Pedido>>
 }

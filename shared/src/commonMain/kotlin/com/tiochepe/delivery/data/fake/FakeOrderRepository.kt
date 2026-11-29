@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
 
 class FakeOrderRepository(
     initialOrders: List<Pedido> = emptyList(),
@@ -22,7 +24,9 @@ class FakeOrderRepository(
     initialReadFailureMode: FakeFailureMode = FakeFailureMode.NONE,
     initialWriteFailureMode: FakeFailureMode = FakeFailureMode.NONE,
     private val currentRepartidorId: String = DEFAULT_REPARTIDOR_ID,
-    private val currentRepartidorName: String = "Repartidor Demo"
+    private val currentRepartidorName: String = "Repartidor Demo",
+    /** Hora actual en milisegundos; las pruebas la fijan para tener fechaCreacion conocida. */
+    private val reloj: () -> Long = ::ahoraMillis
 ) : OrderRepository {
     private val orders = MutableStateFlow(initialOrders)
     private val readFailureMode = MutableStateFlow(initialReadFailureMode)
@@ -67,7 +71,8 @@ class FakeOrderRepository(
             estado = EstadoPedido.RECIBIDO,
             metodoPago = MetodoPagoPedido.normalizar(order.metodoPago),
             historial = listOf(initialHistory),
-            ultimoCambio = initialHistory
+            ultimoCambio = initialHistory,
+            fechaCreacionMillis = order.fechaCreacionMillis ?: reloj()
         )
         orders.value = orders.value + created
         history[created.id] = listOf(initialHistory)
@@ -109,6 +114,20 @@ class FakeOrderRepository(
         orders.value = updated
         history[orderId] = newHistory
         return AppResult.Success(Unit)
+    }
+
+    // Igual que la consulta de Firestore: rango [desde, hasta) sobre fechaCreacion, mas reciente primero.
+    // Los pedidos sin fecha (serverTimestamp pendiente) no entran, como en Firestore.
+    override suspend fun consultarPedidosPorFecha(desdeMillis: Long, hastaMillis: Long): AppResult<List<Pedido>> {
+        delay(operationDelayMillis)
+        readFailureMode.value.toAppError()?.let { return AppResult.Failure(it) }
+        val enRango = orders.value
+            .filter { order ->
+                val fecha = order.fechaCreacionMillis
+                fecha != null && fecha >= desdeMillis && fecha < hastaMillis
+            }
+            .sortedByDescending { it.fechaCreacionMillis }
+        return AppResult.Success(enRango)
     }
 
     fun currentOrders(): List<Pedido> = orders.value
@@ -189,3 +208,6 @@ class FakeOrderRepository(
         const val ROL_CLIENTE = "cliente"
     }
 }
+
+@OptIn(ExperimentalTime::class)
+private fun ahoraMillis(): Long = Clock.System.now().toEpochMilliseconds()

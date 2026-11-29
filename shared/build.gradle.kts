@@ -37,8 +37,12 @@ kotlin {
             implementation(libs.compose.material3)
             implementation(libs.compose.ui)
             implementation(libs.kotlinx.coroutines.core)
+            // Fechas locales (hoy, ultimos 7 dias, este mes) para los reportes del admin.
+            implementation(libs.kotlinx.datetime)
         }
         androidMain.dependencies {
+            // FileProvider para compartir el CSV del reporte.
+            implementation(libs.androidx.core)
             implementation(project.dependencies.platform(libs.firebase.bom))
             implementation(libs.firebase.auth)
             implementation(libs.firebase.firestore)

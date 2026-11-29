@@ -1,5 +1,6 @@
 package com.tiochepe.delivery.data.firebase
 
+import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
+import java.util.Date
 
 class AndroidFirestoreOrderRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
@@ -192,6 +194,24 @@ class AndroidFirestoreOrderRepository(
         AppResult.Failure(AndroidFirebaseErrorMapper.map(throwable))
     }
 
+    /**
+     * Rango sobre un solo campo (fechaCreacion) + orderBy del mismo campo: usa el indice automatico
+     * de campo unico, no necesita indice compuesto. Las reglas ya permiten al admin leer pedidos.
+     */
+    override suspend fun consultarPedidosPorFecha(desdeMillis: Long, hastaMillis: Long): AppResult<List<Pedido>> = try {
+        val snapshot = firestore.collection(ORDERS_COLLECTION)
+            .whereGreaterThanOrEqualTo(FIELD_FECHA_CREACION, Timestamp(Date(desdeMillis)))
+            .whereLessThan(FIELD_FECHA_CREACION, Timestamp(Date(hastaMillis)))
+            .orderBy(FIELD_FECHA_CREACION, Query.Direction.DESCENDING)
+            .get()
+            .awaitTask()
+        loadOrders(snapshot.documents)
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (throwable: Throwable) {
+        AppResult.Failure(AndroidFirebaseErrorMapper.map(throwable))
+    }
+
     private fun queryByStatuses(statuses: List<EstadoPedido>): Query {
         val values = statuses.map { status -> status.toFirestoreValue() }
         return if (values.size == 1) {
@@ -333,7 +353,8 @@ class AndroidFirestoreOrderRepository(
             repartidorNombre = getString(FIELD_REPARTIDOR_NOMBRE),
             historial = history,
             solicitudId = null,
-            ultimoCambio = history.lastOrNull()
+            ultimoCambio = history.lastOrNull(),
+            fechaCreacionMillis = getTimestamp(FIELD_FECHA_CREACION)?.toDate()?.time
         )
     }
 

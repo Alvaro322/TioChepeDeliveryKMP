@@ -51,6 +51,18 @@ Campos:
 - `fechaCreacion`: timestamp servidor
 - `fechaActualizacion`: timestamp servidor
 
+Consulta de reportes del admin (M3): lectura única, sin listener, filtrada en Firestore:
+
+```
+pedidos where fechaCreacion >= desde and fechaCreacion < hasta orderBy fechaCreacion desc
+```
+
+- Usa el índice automático de campo único de `fechaCreacion`; **no requiere índice compuesto**.
+- Si en el futuro se filtra además por `estado` en el servidor, crear el índice compuesto
+  `pedidos`: `estado` ASC + `fechaCreacion` DESC.
+- Las reglas ya permiten al rol `admin` leer `pedidos`, `items` e `historialEstados`.
+- Los pedidos sin `fechaCreacion` (timestamp pendiente) no aparecen en el reporte.
+
 ## pedidos/{pedidoId}/items
 
 Campos:

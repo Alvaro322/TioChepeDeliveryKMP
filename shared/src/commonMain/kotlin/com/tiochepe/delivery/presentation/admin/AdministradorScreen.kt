@@ -36,6 +36,8 @@ fun AdministradorScreen(
     sessionName: String? = null,
     sessionRole: String? = null,
     onSignOut: (() -> Unit)? = null,
+    reportes: ReportesAdminState = ReportesAdminState(),
+    onReportesEvent: (ReportesAdminEvent) -> Unit = {},
     onEvent: (AdministradorScreenEvent) -> Unit
 ) {
     ModuleLayout(
@@ -45,8 +47,13 @@ fun AdministradorScreen(
         sessionName = sessionName,
         sessionRole = sessionRole,
         onSignOut = onSignOut,
-        onRefresh = { onEvent(AdministradorScreenEvent.Load) }
+        onRefresh = {
+            onEvent(AdministradorScreenEvent.Load)
+            onReportesEvent(ReportesAdminEvent.Cargar)
+        }
     ) {
+        ReportesAdminSection(state = reportes, onEvent = onReportesEvent)
+
         SectionTitle(
             title = "Dashboard de supervisión",
             subtitle = "Resumen de pedidos, ventas entregadas y actividad reciente."
