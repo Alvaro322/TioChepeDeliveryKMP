@@ -377,9 +377,10 @@ class AndroidDeliveryAuditTest {
 
     @Test
     fun flujo_principal_abre_modulo_por_rol_sin_selector_visible() {
-        val app = projectRoot()
-            .resolve("shared/src/commonMain/kotlin/com/tiochepe/delivery/App.kt")
-            .readText()
+        // M9: la navegacion por rol se movio de App.kt a AppNavegacion.kt.
+        val appDir = projectRoot().resolve("shared/src/commonMain/kotlin/com/tiochepe/delivery")
+        val app = listOf("App.kt", "AppNavegacion.kt", "AppEfectos.kt")
+            .joinToString(separator = "\n") { name -> appDir.resolve(name).readText() }
 
         assertTrue(app.contains("SessionRouter.moduleFor(session.rol)"))
         assertFalse(app.contains("Selector de modulos"))

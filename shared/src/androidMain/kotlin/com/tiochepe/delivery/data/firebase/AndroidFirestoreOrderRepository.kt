@@ -697,7 +697,3 @@ private fun estadoPedidoFromFirestore(value: String?): EstadoPedido? = when (val
     "cancelado" -> EstadoPedido.CANCELADO
     else -> null
 }
-
-private fun normalizeFirestoreCentimos(value: Long): Long {
-    return if (value in 1L..99L) value * 100L else value
-}

@@ -125,7 +125,3 @@ class AndroidFirestoreProductRepository(
         const val FIELD_FECHA_ACTUALIZACION = "fechaActualizacion"
     }
 }
-
-private fun normalizeFirestoreCentimos(value: Long): Long {
-    return if (value in 1L..99L) value * 100L else value
-}
