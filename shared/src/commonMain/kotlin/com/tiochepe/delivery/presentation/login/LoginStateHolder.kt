@@ -42,6 +42,7 @@ class LoginStateHolder(
             is LoginEvent.PasswordChanged -> updatePassword(event.value)
             is LoginEvent.AcceptRegisteredSession -> acceptRegisteredSession(event.session)
             LoginEvent.Submit -> submit()
+            is LoginEvent.PerfilActualizado -> updateSessionProfile(event.nombre, event.telefono)
             LoginEvent.ForgotPassword -> forgotPassword()
             LoginEvent.RestoreSession -> restoreSession()
             LoginEvent.SignOut -> signOut()
@@ -68,6 +69,14 @@ class LoginStateHolder(
                 passwordError = null,
                 authState = clearError(it.authState)
             )
+        }
+    }
+
+    private fun updateSessionProfile(nombre: String, telefono: String) {
+        _state.update { current ->
+            val authenticated = current.sessionState as? SessionState.Authenticated ?: return@update current
+            val session = authenticated.session.copy(nombre = nombre, telefono = telefono)
+            current.copy(sessionState = SessionState.Authenticated(session), authState = UiState.Success(session))
         }
     }
 
@@ -108,7 +117,7 @@ class LoginStateHolder(
             }
             when (val result = safeResult { iniciarSesion(email, password) }) {
                 is AppResult.Success -> acceptSession(result.data)
-                is AppResult.Failure -> rejectSession(result.error)
+                is AppResult.Failure -> if (result.error == AppError.MissingProfile) askToCompleteProfile() else rejectSession(result.error)
             }
         }
     }
@@ -169,6 +178,8 @@ class LoginStateHolder(
                                 authState = UiState.Idle
                             )
                         }
+                    } else if (result.error == AppError.MissingProfile) {
+                        askToCompleteProfile()
                     } else {
                         rejectSession(result.error)
                     }
@@ -211,10 +222,26 @@ class LoginStateHolder(
                 sessionState = SessionState.Authenticated(session),
                 authState = UiState.Success(session),
                 passwordResetState = UiState.Idle,
+                perfilPendiente = false,
                 isBusy = false
             )
         }
         _effects.emit(LoginEffect.NavigateToModule(SessionRouter.moduleFor(session.rol)))
+    }
+
+    /** M7: la sesion de Auth sigue abierta; App muestra "Completa tu perfil" (o Cancelar = SignOut). */
+    private suspend fun askToCompleteProfile() {
+        _state.update {
+            it.copy(
+                password = "",
+                sessionState = SessionState.Unauthenticated,
+                authState = UiState.Idle,
+                passwordResetState = UiState.Idle,
+                perfilPendiente = true,
+                isBusy = false
+            )
+        }
+        _effects.emit(LoginEffect.ShowMessage(PERFIL_PENDIENTE_MESSAGE))
     }
 
     private suspend fun acceptPasswordReset() {
@@ -273,6 +300,7 @@ class LoginStateHolder(
     }
 
     private companion object {
+        const val PERFIL_PENDIENTE_MESSAGE = "Tu registro quedó incompleto. Completa tu perfil para continuar."
         const val PASSWORD_RESET_SENT_MESSAGE = "Si el correo est\u00E1 registrado, recibir\u00E1s un enlace para restablecer tu contrase\u00F1a."
     }
 }

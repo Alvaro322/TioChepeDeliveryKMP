@@ -14,7 +14,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.tiochepe.delivery.di.AppDependencies
 import com.tiochepe.delivery.domain.model.SessionState
+import com.tiochepe.delivery.domain.usecase.ActualizarPerfilUseCase
 import com.tiochepe.delivery.domain.usecase.AgregarProductoUseCase
+import com.tiochepe.delivery.domain.usecase.CompletarPerfilUseCase
+import com.tiochepe.delivery.domain.usecase.ConsultarDireccionesUseCase
+import com.tiochepe.delivery.domain.usecase.EliminarDireccionUseCase
+import com.tiochepe.delivery.domain.usecase.GuardarDireccionUseCase
+import com.tiochepe.delivery.presentation.perfil.CompletarPerfilEffect
+import com.tiochepe.delivery.presentation.perfil.CompletarPerfilEvent
+import com.tiochepe.delivery.presentation.perfil.CompletarPerfilScreen
+import com.tiochepe.delivery.presentation.perfil.CompletarPerfilStateHolder
+import com.tiochepe.delivery.presentation.perfil.PerfilEffect
+import com.tiochepe.delivery.presentation.perfil.PerfilEvent
+import com.tiochepe.delivery.presentation.perfil.PerfilSection
+import com.tiochepe.delivery.presentation.perfil.PerfilStateHolder
 import com.tiochepe.delivery.domain.usecase.CambiarCantidadCarritoUseCase
 import com.tiochepe.delivery.domain.usecase.CambiarEstadoPedidoUseCase
 import com.tiochepe.delivery.domain.usecase.CargarCatalogoUseCase
@@ -102,6 +115,24 @@ fun App(dependencies: AppDependencies? = null) {
         RegistrarClienteUseCase(appDependencies.authRepository, appDependencies.userRepository)
     }
 
+    // M7: perfil y direcciones guardadas.
+    val direccionRepository = appDependencies.direccionRepository
+    val completarPerfil = remember(appDependencies) {
+        CompletarPerfilUseCase(appDependencies.authRepository, appDependencies.userRepository)
+    }
+    val actualizarPerfil = remember(appDependencies) {
+        ActualizarPerfilUseCase(appDependencies.authRepository, appDependencies.userRepository)
+    }
+    val consultarDirecciones = remember(appDependencies) {
+        ConsultarDireccionesUseCase(appDependencies.authRepository, direccionRepository)
+    }
+    val guardarDireccion = remember(appDependencies) {
+        GuardarDireccionUseCase(appDependencies.authRepository, direccionRepository)
+    }
+    val eliminarDireccion = remember(appDependencies) {
+        EliminarDireccionUseCase(appDependencies.authRepository, direccionRepository)
+    }
+
     val cargarCatalogo = remember(productRepository) { CargarCatalogoUseCase(productRepository) }
     val agregarProducto = remember(productRepository) { AgregarProductoUseCase(productRepository) }
     val cambiarCantidad = remember { CambiarCantidadCarritoUseCase() }
@@ -146,8 +177,21 @@ fun App(dependencies: AppDependencies? = null) {
             cambiarCantidad = cambiarCantidad,
             confirmarPedido = confirmarPedido,
             consultarPedidos = consultarPedidosPorRol,
+            consultarDirecciones = consultarDirecciones,
             scope = scope
         )
+    }
+    val perfilStateHolder = remember {
+        PerfilStateHolder(
+            actualizarPerfil = actualizarPerfil,
+            consultarDirecciones = consultarDirecciones,
+            guardarDireccion = guardarDireccion,
+            eliminarDireccion = eliminarDireccion,
+            scope = scope
+        )
+    }
+    val completarPerfilStateHolder = remember {
+        CompletarPerfilStateHolder(completarPerfil = completarPerfil, scope = scope)
     }
     val recepcionStateHolder = remember {
         RecepcionStateHolder(
@@ -195,6 +239,7 @@ fun App(dependencies: AppDependencies? = null) {
     fun clearModuleStates() {
         detallePedidoStateHolder.clearPrivateState()
         clienteStateHolder.clearPrivateState()
+        perfilStateHolder.clearPrivateState()
         recepcionStateHolder.clearPrivateState()
         cocinaStateHolder.clearPrivateState()
         repartidorStateHolder.clearPrivateState()
@@ -212,6 +257,8 @@ fun App(dependencies: AppDependencies? = null) {
     val administradorState by administradorStateHolder.state.collectAsState()
     val reportesState by reportesStateHolder.state.collectAsState()
     val detallePedidoState by detallePedidoStateHolder.state.collectAsState()
+    val perfilState by perfilStateHolder.state.collectAsState()
+    val completarPerfilState by completarPerfilStateHolder.state.collectAsState()
     var message by remember { mutableStateOf<String?>(null) }
     var showRegister by remember { mutableStateOf(false) }
 
@@ -219,7 +266,9 @@ fun App(dependencies: AppDependencies? = null) {
         loginStateHolder.onEvent(LoginEvent.RestoreSession)
     }
 
-    LaunchedEffect(appState.selectedModule, loginState.sessionState) {
+    // M7: la clave es el uid (no toda la sesion) para que editar el perfil no recargue el modulo.
+    val sessionUserId = (loginState.sessionState as? SessionState.Authenticated)?.session?.userId
+    LaunchedEffect(appState.selectedModule, sessionUserId) {
         message = null
         val session = (loginState.sessionState as? SessionState.Authenticated)?.session ?: return@LaunchedEffect
         val module = if (appState.selectedModule == DemoModule.SELECTOR) {
@@ -229,7 +278,10 @@ fun App(dependencies: AppDependencies? = null) {
         }
         when (module) {
             DemoModule.SELECTOR -> Unit
-            DemoModule.CLIENTE -> clienteStateHolder.onEvent(ClienteScreenEvent.Load)
+            DemoModule.CLIENTE -> {
+                clienteStateHolder.onEvent(ClienteScreenEvent.Load)
+                perfilStateHolder.onEvent(PerfilEvent.Cargar(session.nombre, session.correo, session.telefono))
+            }
             DemoModule.RECEPCION -> recepcionStateHolder.onEvent(RecepcionScreenEvent.Load)
             DemoModule.COCINA -> cocinaStateHolder.onEvent(CocinaScreenEvent.Load)
             DemoModule.REPARTIDOR -> repartidorStateHolder.onEvent(RepartidorScreenEvent.Load)
@@ -254,6 +306,26 @@ fun App(dependencies: AppDependencies? = null) {
                     appStateHolder.onEvent(AppScreenEvent.BackToSelector)
                     message = null
                 }
+            }
+        }
+    }
+    LaunchedEffect(loginState.perfilPendiente) {
+        if (loginState.perfilPendiente) completarPerfilStateHolder.onEvent(CompletarPerfilEvent.Iniciar)
+    }
+    LaunchedEffect(completarPerfilStateHolder) {
+        completarPerfilStateHolder.effects.collect { effect ->
+            when (effect) {
+                is CompletarPerfilEffect.ShowMessage -> message = effect.message
+                is CompletarPerfilEffect.Completado -> loginStateHolder.onEvent(LoginEvent.AcceptRegisteredSession(effect.session))
+            }
+        }
+    }
+    LaunchedEffect(perfilStateHolder) {
+        perfilStateHolder.effects.collect { effect ->
+            when (effect) {
+                is PerfilEffect.ShowMessage -> message = effect.message
+                is PerfilEffect.PerfilActualizado -> loginStateHolder.onEvent(LoginEvent.PerfilActualizado(effect.nombre, effect.telefono))
+                PerfilEffect.DireccionesCambiadas -> clienteStateHolder.onEvent(ClienteScreenEvent.ReloadSavedAddresses)
             }
         }
     }
@@ -331,7 +403,14 @@ fun App(dependencies: AppDependencies? = null) {
         Surface(modifier = Modifier.fillMaxSize()) {
             val session = (loginState.sessionState as? SessionState.Authenticated)?.session
             if (session == null) {
-                if (showRegister) {
+                if (loginState.perfilPendiente) {
+                    CompletarPerfilScreen(
+                        state = completarPerfilState,
+                        message = message,
+                        onEvent = completarPerfilStateHolder::onEvent,
+                        onCancel = { loginStateHolder.onEvent(LoginEvent.SignOut) }
+                    )
+                } else if (showRegister) {
                     RegisterScreen(
                         state = registerState,
                         onEvent = registerStateHolder::onEvent,
@@ -374,6 +453,7 @@ fun App(dependencies: AppDependencies? = null) {
                             sessionName = sessionName,
                             sessionRole = sessionRole,
                             onSignOut = signOut,
+                            perfilContent = { PerfilSection(state = perfilState, onEvent = perfilStateHolder::onEvent) },
                             onEvent = clienteStateHolder::onEvent
                         )
                         DemoModule.RECEPCION -> RecepcionScreen(

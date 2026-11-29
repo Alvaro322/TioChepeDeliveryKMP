@@ -63,6 +63,8 @@ fun ClienteScreen(
     sessionName: String? = null,
     sessionRole: String? = null,
     onSignOut: (() -> Unit)? = null,
+    /** M7: contenido de la pestana "Perfil" (lo provee App con PerfilStateHolder). */
+    perfilContent: (@Composable () -> Unit)? = null,
     onEvent: (ClienteScreenEvent) -> Unit
 ) {
     ModuleLayout(
@@ -77,10 +79,11 @@ fun ClienteScreen(
         val cartCount = state.cartItems.sumOf { item -> item.cantidad }
         ClienteHero(sessionName = sessionName, cartCount = cartCount)
         SectionTabs(
-            options = listOf(
+            options = listOfNotNull(
                 ClienteSection.CATALOGO.key to "Cat\u00E1logo",
                 ClienteSection.CARRITO.key to "Carrito ($cartCount)",
-                ClienteSection.SEGUIMIENTO.key to "Pedidos"
+                ClienteSection.SEGUIMIENTO.key to "Pedidos",
+                perfilContent?.let { ClienteSection.PERFIL.key to "Perfil" }
             ),
             selectedKey = state.selectedSection.key,
             onSelected = { key ->
@@ -93,6 +96,7 @@ fun ClienteScreen(
             ClienteSection.CATALOGO -> CatalogSection(state = state, sessionName = sessionName, onEvent = onEvent)
             ClienteSection.CARRITO -> CartSection(state = state, onEvent = onEvent)
             ClienteSection.SEGUIMIENTO -> OrdersSection(state = state, onEvent = onEvent)
+            ClienteSection.PERFIL -> perfilContent?.invoke()
         }
     }
 }
@@ -499,6 +503,7 @@ private fun CartSection(
             CartItemCard(item = item, busy = state.isBusy, onEvent = onEvent)
         }
         CartTotals(state)
+        SavedAddressPicker(state = state, onEvent = onEvent)
         OutlinedTextField(
             modifier = Modifier.fillMaxWidth(),
             value = state.direccionEntrega,
@@ -541,6 +546,37 @@ private fun CartSection(
             modifier = Modifier.fillMaxWidth()
         )
     }
+}
+
+/** M7: elegir una direccion guardada llena direccion y referencia; editar los campos la deselecciona. */
+@Composable
+private fun SavedAddressPicker(
+    state: ClienteScreenState,
+    onEvent: (ClienteScreenEvent) -> Unit
+) {
+    if (state.direccionesGuardadas.isEmpty()) return
+    Text("Direcciones guardadas", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        state.direccionesGuardadas.forEach { direccion ->
+            if (direccion.id == state.direccionSeleccionadaId) {
+                PrimaryButton(text = direccion.alias, enabled = !state.isBusy, onClick = {})
+            } else {
+                SecondaryButton(
+                    text = direccion.alias,
+                    enabled = !state.isBusy,
+                    onClick = { onEvent(ClienteScreenEvent.SelectSavedAddress(direccion.id)) }
+                )
+            }
+        }
+    }
+    Text(
+        text = "O escribe una dirección nueva abajo.",
+        style = MaterialTheme.typography.bodySmall,
+        color = TioChepePalette.MutedText
+    )
 }
 
 @Composable

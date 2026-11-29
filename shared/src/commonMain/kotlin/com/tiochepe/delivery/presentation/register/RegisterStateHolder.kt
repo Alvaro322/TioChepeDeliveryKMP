@@ -5,6 +5,8 @@ import com.tiochepe.delivery.core.AppResult
 import com.tiochepe.delivery.core.toUserMessage
 import com.tiochepe.delivery.domain.model.AuthSession
 import com.tiochepe.delivery.domain.usecase.RegistrarClienteUseCase
+import com.tiochepe.delivery.domain.usecase.ValidarPerfilUseCase
+import com.tiochepe.delivery.domain.usecase.ValidarTelefonoUseCase
 import com.tiochepe.delivery.presentation.UiState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -113,7 +115,7 @@ class RegisterStateHolder(
     }
 
     private fun validateNombre(value: String): String? {
-        return if (value.trim().length < 3) "El nombre debe tener al menos 3 caracteres." else null
+        return ValidarPerfilUseCase()(value, telefono = "").nombre
     }
 
     private fun validateCorreo(value: String): String? {
@@ -126,7 +128,7 @@ class RegisterStateHolder(
     }
 
     private fun validateTelefono(value: String): String? {
-        return if (!Regex("^[0-9]{9}$").matches(value.trim())) "Ingresa un teléfono peruano de 9 dígitos." else null
+        return ValidarTelefonoUseCase()(value)
     }
 
     private fun validatePassword(value: String): String? {

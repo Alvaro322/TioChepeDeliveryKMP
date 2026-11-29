@@ -19,6 +19,9 @@ class FakeAuthRepository(
     private val userId = MutableStateFlow(initialUserId)
     private val registeredEmails = credentials.keys.map { it.first }.toMutableSet()
     override val currentUserId: StateFlow<String?> = userId
+    private val emailsPorUsuario = credentials.entries.associate { (clave, uid) -> uid to clave.first }.toMutableMap()
+    override val currentUserEmail: String?
+        get() = userId.value?.let { emailsPorUsuario[it] }
 
     var signInCallCount: Int = 0
         private set
@@ -48,6 +51,7 @@ class FakeAuthRepository(
             return AppResult.Failure(AppError.Validation("El correo ya está registrado."))
         }
         val generatedUserId = "cliente-${normalizedEmail.substringBefore('@').filter { it.isLetterOrDigit() }.ifBlank { "nuevo" }}"
+        emailsPorUsuario[generatedUserId] = normalizedEmail
         userId.value = generatedUserId
         return AppResult.Success(generatedUserId)
     }
@@ -90,7 +94,9 @@ class FakeAuthRepository(
     private companion object {
         val defaultCredentials = mapOf(
             ("cliente@demo.local" to "123456") to "cliente-demo",
-            ("admin@demo.local" to "123456") to "admin-demo"
+            ("admin@demo.local" to "123456") to "admin-demo",
+            // M7: cuenta Auth sin documento en usuarios (registro interrumpido).
+            ("incompleto@demo.local" to "123456") to "cliente-incompleto"
         )
     }
 }

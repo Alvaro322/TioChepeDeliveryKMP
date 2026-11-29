@@ -12,6 +12,7 @@ import com.tiochepe.delivery.domain.usecase.CalcularTotalPedidoUseCase
 import com.tiochepe.delivery.domain.usecase.CambiarCantidadCarritoUseCase
 import com.tiochepe.delivery.domain.usecase.CargarCatalogoUseCase
 import com.tiochepe.delivery.domain.usecase.ConfirmarPedidoUseCase
+import com.tiochepe.delivery.domain.usecase.ConsultarDireccionesUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarPedidosPorRolUseCase
 import com.tiochepe.delivery.presentation.UiState
 import com.tiochepe.delivery.presentation.common.PedidoUi
@@ -42,6 +43,7 @@ class ClienteStateHolder(
     private val cambiarCantidad: CambiarCantidadCarritoUseCase,
     private val confirmarPedido: ConfirmarPedidoUseCase,
     private val consultarPedidos: ConsultarPedidosPorRolUseCase,
+    private val consultarDirecciones: ConsultarDireccionesUseCase? = null,
     private val calcularSubtotal: CalcularSubtotalCarritoUseCase = CalcularSubtotalCarritoUseCase(),
     private val calcularTotal: CalcularTotalPedidoUseCase = CalcularTotalPedidoUseCase(),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
@@ -81,6 +83,8 @@ class ClienteStateHolder(
             is ClienteScreenEvent.DecreaseQuantity -> decreaseQuantity(event.productId)
             is ClienteScreenEvent.DeliveryAddressChanged -> updateDeliveryAddress(event.value)
             is ClienteScreenEvent.DeliveryReferenceChanged -> updateDeliveryReference(event.value)
+            is ClienteScreenEvent.SelectSavedAddress -> selectSavedAddress(event.direccionId)
+            ClienteScreenEvent.ReloadSavedAddresses -> loadSavedAddresses()
             is ClienteScreenEvent.PaymentMethodChanged -> updatePaymentMethod(event.value)
             is ClienteScreenEvent.OrderObservationChanged -> updateOrderObservation(event.value)
             ClienteScreenEvent.ConfirmOrder -> confirmOrder()
@@ -90,6 +94,38 @@ class ClienteStateHolder(
     private fun loadAll() {
         loadCatalog()
         loadHistory()
+        loadSavedAddresses()
+    }
+
+    /** M7: si falla la lectura, el cliente igual puede escribir la direccion a mano. */
+    private fun loadSavedAddresses() {
+        val useCase = consultarDirecciones ?: return
+        scope.launch {
+            val saved = when (val result = safeResult { useCase() }) {
+                is AppResult.Success -> result.data
+                is AppResult.Failure -> emptyList()
+            }
+            _state.update { current ->
+                val stillExists = saved.any { it.id == current.direccionSeleccionadaId }
+                current.copy(
+                    direccionesGuardadas = saved,
+                    direccionSeleccionadaId = if (stillExists) current.direccionSeleccionadaId else null
+                )
+            }
+        }
+    }
+
+    private fun selectSavedAddress(direccionId: String) {
+        if (_state.value.isBusy) return
+        val chosen = _state.value.direccionesGuardadas.firstOrNull { it.id == direccionId } ?: return
+        _state.update {
+            it.copy(
+                direccionEntrega = chosen.direccion,
+                referenciaEntrega = chosen.referencia,
+                direccionSeleccionadaId = chosen.id,
+                direccionError = null
+            )
+        }
     }
 
     private fun loadCatalog() {
@@ -193,12 +229,12 @@ class ClienteStateHolder(
 
     private fun updateDeliveryAddress(value: String) {
         if (_state.value.isBusy) return
-        _state.update { it.copy(direccionEntrega = value, direccionError = null) }
+        _state.update { it.copy(direccionEntrega = value, direccionError = null, direccionSeleccionadaId = null) }
     }
 
     private fun updateDeliveryReference(value: String) {
         if (_state.value.isBusy) return
-        _state.update { it.copy(referenciaEntrega = value) }
+        _state.update { it.copy(referenciaEntrega = value, direccionSeleccionadaId = null) }
     }
 
     private fun updatePaymentMethod(value: String) {
@@ -253,7 +289,8 @@ class ClienteStateHolder(
                             referenciaEntrega = "",
                             metodoPago = com.tiochepe.delivery.domain.model.MetodoPagoPedido.EFECTIVO,
                             observacionCliente = "",
-                            direccionError = null
+                            direccionError = null,
+                            direccionSeleccionadaId = null
                         )
                     }
                     refreshCart(isBusy = true)

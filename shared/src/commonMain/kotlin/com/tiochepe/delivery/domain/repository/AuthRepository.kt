@@ -7,6 +7,10 @@ import kotlinx.coroutines.flow.StateFlow
 interface AuthRepository {
     val currentUserId: StateFlow<String?>
 
+    /** M7: correo de la cuenta Auth actual (para completar un perfil interrumpido). */
+    val currentUserEmail: String?
+        get() = null
+
     suspend fun signIn(email: String, password: String): AppResult<String>
 
     suspend fun registerClient(email: String, password: String): AppResult<String> {

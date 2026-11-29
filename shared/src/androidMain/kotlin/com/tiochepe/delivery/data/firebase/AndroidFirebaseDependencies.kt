@@ -7,6 +7,7 @@ object AndroidFirebaseDependencies {
         authRepository = AndroidFirebaseAuthRepository(),
         userRepository = AndroidFirestoreUserRepository(),
         productRepository = AndroidFirestoreProductRepository(),
-        orderRepository = AndroidFirestoreOrderRepository()
+        orderRepository = AndroidFirestoreOrderRepository(),
+        direccionRepository = AndroidFirestoreDireccionRepository()
     )
 }

@@ -20,8 +20,10 @@ class IniciarSesionUseCase(
 
     private suspend fun validateSignedInProfile(userId: String): AppResult<AuthSession> {
         return when (val profile = userRepository.getUser(userId)) {
+            // M7: sin documento en usuarios (registro interrumpido) la sesion sigue abierta
+            // para que el usuario complete su perfil (CompletarPerfilUseCase) o cancele.
             is AppResult.Failure -> {
-                authRepository.signOut()
+                if (profile.error != AppError.MissingProfile) authRepository.signOut()
                 profile
             }
             is AppResult.Success -> when (val session = profile.data.toAuthSession()) {

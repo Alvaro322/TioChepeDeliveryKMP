@@ -13,7 +13,8 @@ class FakeUserRepository(
     initialUsers: List<Usuario> = FakeData.usuarios,
     private val operationDelayMillis: Long = 200L,
     private var readFailure: AppError? = null,
-    private var createFailure: AppError? = null
+    private var createFailure: AppError? = null,
+    private var updateFailure: AppError? = null
 ) : UserRepository {
     private val users = initialUsers.associateBy { it.id }.toMutableMap()
     private val userFailures = mutableMapOf<String, AppError>()
@@ -31,6 +32,14 @@ class FakeUserRepository(
         delay(operationDelayMillis)
         createFailure?.let { return AppResult.Failure(it) }
         users[user.id] = user.copy(rol = RolUsuario.CLIENTE, activo = true)
+        return AppResult.Success(Unit)
+    }
+
+    override suspend fun actualizarPerfil(userId: String, nombre: String, telefono: String): AppResult<Unit> {
+        delay(operationDelayMillis)
+        updateFailure?.let { return AppResult.Failure(it) }
+        val actual = users[userId] ?: return AppResult.Failure(AppError.MissingProfile)
+        users[userId] = actual.copy(nombre = nombre.trim(), telefono = telefono.trim())
         return AppResult.Success(Unit)
     }
 
@@ -54,6 +63,10 @@ class FakeUserRepository(
 
     fun setCreateFailure(error: AppError?) {
         createFailure = error
+    }
+
+    fun setUpdateFailure(error: AppError?) {
+        updateFailure = error
     }
 
     fun setUserFailure(userId: String, error: AppError?) {

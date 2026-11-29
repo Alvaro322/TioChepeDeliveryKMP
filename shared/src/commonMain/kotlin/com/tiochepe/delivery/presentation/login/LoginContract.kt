@@ -13,6 +13,8 @@ data class LoginScreenState(
     val sessionState: SessionState = SessionState.Unauthenticated,
     val authState: UiState<AuthSession> = UiState.Idle,
     val passwordResetState: UiState<Unit> = UiState.Idle,
+    /** M7: hay cuenta Auth pero falta usuarios/{uid}; la app muestra "Completa tu perfil". */
+    val perfilPendiente: Boolean = false,
     val isBusy: Boolean = false
 )
 
@@ -21,6 +23,8 @@ sealed interface LoginEvent {
     data class PasswordChanged(val value: String) : LoginEvent
     data class AcceptRegisteredSession(val session: AuthSession) : LoginEvent
     data object Submit : LoginEvent
+    /** M7: el cliente edito su perfil; actualiza la sesion sin navegar. */
+    data class PerfilActualizado(val nombre: String, val telefono: String) : LoginEvent
     data object ForgotPassword : LoginEvent
     data object RestoreSession : LoginEvent
     data object SignOut : LoginEvent

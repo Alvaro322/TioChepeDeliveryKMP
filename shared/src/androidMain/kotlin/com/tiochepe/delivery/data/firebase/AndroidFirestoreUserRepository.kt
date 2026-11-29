@@ -61,6 +61,16 @@ class AndroidFirestoreUserRepository(
         AppResult.Failure(AndroidFirebaseErrorMapper.map(throwable))
     }
 
+    // M7: las reglas solo permiten cambiar nombre, correo y telefono del propio documento.
+    override suspend fun actualizarPerfil(userId: String, nombre: String, telefono: String): AppResult<Unit> = try {
+        firestore.collection(USERS_COLLECTION).document(userId)
+            .update(mapOf(FIELD_NOMBRE to nombre.trim(), FIELD_TELEFONO to telefono.trim()))
+            .awaitTask()
+        AppResult.Success(Unit)
+    } catch (throwable: Throwable) {
+        AppResult.Failure(AndroidFirebaseErrorMapper.map(throwable))
+    }
+
     override suspend fun updateUserStatus(userId: String, active: Boolean): AppResult<Unit> {
         return AppResult.Failure(AppError.PermissionDenied)
     }

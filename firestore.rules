@@ -284,15 +284,44 @@ service cloud.firestore {
         ]);
     }
 
+    // M7: nombre de 3 a 80 caracteres y celular peruano (9 digitos, empieza con 9).
+    function validProfileFields(data) {
+      return data.nombre is string &&
+        data.nombre.size() >= 3 &&
+        data.nombre.size() <= 80 &&
+        data.telefono is string &&
+        data.telefono.matches('^9[0-9]{8}$');
+    }
+
+    // M7: direcciones guardadas en usuarios/{uid}/direcciones/{direccionId}.
+    function validAddressData(data) {
+      return data.keys().hasAll(["alias", "direccion", "referencia"]) &&
+        data.keys().hasOnly([
+          "alias",
+          "direccion",
+          "referencia",
+          "fechaCreacion",
+          "fechaActualizacion"
+        ]) &&
+        data.alias is string &&
+        data.alias.size() > 0 &&
+        data.alias.size() <= 40 &&
+        data.direccion is string &&
+        data.direccion.size() > 0 &&
+        data.direccion.size() <= 300 &&
+        data.referencia is string &&
+        data.referencia.size() <= 300;
+    }
+
     match /usuarios/{uid} {
       allow read: if signedIn() && uid == request.auth.uid;
+      // M7: tambien completa un registro interrumpido (cuenta Auth sin documento).
       allow create: if signedIn() &&
         uid == request.auth.uid &&
         request.resource.data.rolVisual == "cliente" &&
         request.resource.data.estado == "activo" &&
-        request.resource.data.nombre is string &&
+        validProfileFields(request.resource.data) &&
         request.resource.data.correo is string &&
-        request.resource.data.telefono is string &&
         request.resource.data.keys().hasOnly([
           "nombre",
           "correo",
@@ -305,12 +334,25 @@ service cloud.firestore {
         uid == request.auth.uid &&
         request.resource.data.rolVisual == resource.data.rolVisual &&
         request.resource.data.estado == resource.data.estado &&
+        validProfileFields(request.resource.data) &&
         request.resource.data.diff(resource.data).changedKeys().hasOnly([
           "nombre",
           "correo",
           "telefono"
         ]);
       allow delete: if false;
+
+      // M7: solo el dueno lee y escribe sus direcciones.
+      match /direcciones/{direccionId} {
+        allow read, delete: if signedIn() && uid == request.auth.uid;
+        allow create: if signedIn() &&
+          uid == request.auth.uid &&
+          validAddressData(request.resource.data);
+        allow update: if signedIn() &&
+          uid == request.auth.uid &&
+          validAddressData(request.resource.data) &&
+          request.resource.data.fechaCreacion == resource.data.fechaCreacion;
+      }
     }
 
     match /productos/{productoId} {

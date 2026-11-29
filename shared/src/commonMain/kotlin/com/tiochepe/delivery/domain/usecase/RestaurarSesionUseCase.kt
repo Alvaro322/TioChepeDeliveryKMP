@@ -13,7 +13,8 @@ class RestaurarSesionUseCase(
         return when (val profile = obtenerPerfilActual()) {
             is AppResult.Success -> profile
             is AppResult.Failure -> {
-                if (profile.error != AppError.SessionExpired) {
+                // M7: MissingProfile deja la sesion abierta para completar el perfil.
+                if (profile.error != AppError.SessionExpired && profile.error != AppError.MissingProfile) {
                     authRepository.signOut()
                 }
                 profile

@@ -13,6 +13,20 @@ Campos principales:
 - `estado`: `activo`
 - `fechaRegistro`: timestamp servidor
 
+Desde M7 `firestore.rules` exige al crear y al actualizar el perfil un `nombre` de 3 a 80 caracteres y un `telefono` celular peruano (`^9[0-9]{8}$`: 9 digitos, empieza con 9). El cliente edita su nombre y telefono desde "Mi perfil". Si la cuenta de Firebase Auth existe pero falta `usuarios/{uid}` (registro interrumpido), al iniciar sesion la app no cierra la sesion: muestra "Completa tu perfil" y crea el documento con `rolVisual = "cliente"`.
+
+### usuarios/{uid}/direcciones
+
+Documento: `usuarios/{uid}/direcciones/{direccionId}` (M7)
+
+- `alias`: string (1 a 40)
+- `direccion`: string (1 a 300)
+- `referencia`: string (0 a 300)
+- `fechaCreacion`: timestamp servidor (no cambia al editar)
+- `fechaActualizacion`: timestamp servidor
+
+Solo el dueno (`uid == request.auth.uid`) puede leer, crear, editar y eliminar sus direcciones. Al confirmar un pedido el cliente elige una direccion guardada o escribe una nueva; la direccion elegida se copia a `pedidos/{id}/privado/entrega` (M5), asi que cambiarla despues no altera pedidos anteriores.
+
 ## productos
 
 Documento: `productos/{productoId}`

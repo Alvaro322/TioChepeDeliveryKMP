@@ -12,6 +12,8 @@ class AndroidFirebaseAuthRepository(
 ) : AuthRepository {
     private val userId = MutableStateFlow(auth.currentUser?.uid)
     override val currentUserId: StateFlow<String?> = userId
+    override val currentUserEmail: String?
+        get() = auth.currentUser?.email
 
     init {
         auth.addAuthStateListener { firebaseAuth ->

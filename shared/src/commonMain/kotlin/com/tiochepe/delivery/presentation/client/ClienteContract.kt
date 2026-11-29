@@ -1,5 +1,6 @@
 package com.tiochepe.delivery.presentation.client
 
+import com.tiochepe.delivery.domain.model.Direccion
 import com.tiochepe.delivery.domain.model.MetodoPagoPedido
 import com.tiochepe.delivery.presentation.UiState
 import com.tiochepe.delivery.presentation.common.CarritoItemUi
@@ -22,6 +23,9 @@ data class ClienteScreenState(
     val metodoPago: String = MetodoPagoPedido.EFECTIVO,
     val observacionCliente: String = "",
     val direccionError: String? = null,
+    /** M7: direcciones de usuarios/{uid}/direcciones para elegir al confirmar. */
+    val direccionesGuardadas: List<Direccion> = emptyList(),
+    val direccionSeleccionadaId: String? = null,
     val isBusy: Boolean = false,
     val isConfirming: Boolean = false
 )
@@ -29,7 +33,8 @@ data class ClienteScreenState(
 enum class ClienteSection(val key: String, val label: String, val title: String) {
     CATALOGO("catalogo", "Cat\u00E1logo", "Cat\u00E1logo"),
     CARRITO("carrito", "Carrito", "Carrito"),
-    SEGUIMIENTO("seguimiento", "Pedidos", "Mis pedidos / Seguimiento")
+    SEGUIMIENTO("seguimiento", "Pedidos", "Mis pedidos / Seguimiento"),
+    PERFIL("perfil", "Perfil", "Mi perfil")
 }
 
 sealed interface ClienteScreenEvent {
@@ -42,6 +47,8 @@ sealed interface ClienteScreenEvent {
     data class DecreaseQuantity(val productId: String) : ClienteScreenEvent
     data class DeliveryAddressChanged(val value: String) : ClienteScreenEvent
     data class DeliveryReferenceChanged(val value: String) : ClienteScreenEvent
+    data class SelectSavedAddress(val direccionId: String) : ClienteScreenEvent
+    data object ReloadSavedAddresses : ClienteScreenEvent
     data class PaymentMethodChanged(val value: String) : ClienteScreenEvent
     data class OrderObservationChanged(val value: String) : ClienteScreenEvent
     data object ConfirmOrder : ClienteScreenEvent

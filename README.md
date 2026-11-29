@@ -41,6 +41,7 @@ El flujo inicia en login. Tras autenticar, la app abre el modulo correspondiente
 Colecciones usadas:
 
 - `usuarios`
+- `usuarios/{uid}/direcciones` (M7, solo el dueno)
 - `productos`
 - `pedidos`
 - `pedidos/{pedidoId}/items`
@@ -51,7 +52,9 @@ El archivo `firestore.rules` esta en la raiz del proyecto y `firebase.json` apun
 ## Funcionalidades implementadas en Android
 
 - Login por roles.
-- Registro de cliente.
+- Registro de cliente (celular peruano: 9 digitos, empieza con 9).
+- Completar perfil si el registro se interrumpio (cuenta Auth sin documento en `usuarios`).
+- "Mi perfil" del cliente: editar nombre y telefono, y direcciones guardadas para elegir al confirmar pedido.
 - Recuperacion de contrasena.
 - Catalogo desde Firestore.
 - Carrito local.

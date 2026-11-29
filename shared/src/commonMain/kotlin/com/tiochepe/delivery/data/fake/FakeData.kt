@@ -1,5 +1,6 @@
 package com.tiochepe.delivery.data.fake
 
+import com.tiochepe.delivery.domain.model.Direccion
 import com.tiochepe.delivery.domain.model.Producto
 import com.tiochepe.delivery.domain.model.RolUsuario
 import com.tiochepe.delivery.domain.model.Usuario
@@ -20,5 +21,13 @@ object FakeData {
         Usuario("cocina-demo", "Cocina Demo", "cocina@demo.local", null, RolUsuario.COCINA, true),
         Usuario("repartidor-demo", "Repartidor Demo", "repartidor@demo.local", "988777666", RolUsuario.REPARTIDOR, true),
         Usuario("admin-demo", "Administrador Demo", "admin@demo.local", null, RolUsuario.ADMIN, true)
+    )
+
+    /** M7: direcciones guardadas por uid (usuarios/{uid}/direcciones). */
+    val direcciones: Map<String, List<Direccion>> = mapOf(
+        "cliente-demo" to listOf(
+            Direccion("casa-demo", "Casa", "Av. Los Pinos 123, Huancayo", "Frente al parque"),
+            Direccion("trabajo-demo", "Trabajo", "Jr. Real 456, Huancayo", "Tercer piso")
+        )
     )
 }

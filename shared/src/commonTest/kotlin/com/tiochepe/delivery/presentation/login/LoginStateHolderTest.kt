@@ -113,8 +113,12 @@ class LoginStateHolderTest {
         loginCliente(holder)
         advanceUntilIdle()
 
-        assertError(holder, AppError.MissingProfile)
-        assertEquals(1, auth.signOutCallCount)
+        // M7: no falla ni cierra sesion; ofrece completar el perfil.
+        assertTrue(holder.state.value.perfilPendiente)
+        assertTrue(holder.state.value.authState is UiState.Idle)
+        assertTrue(holder.state.value.sessionState is SessionState.Unauthenticated)
+        assertEquals(0, auth.signOutCallCount)
+        assertEquals("cliente-demo", auth.currentUserId.value)
     }
 
     @Test
@@ -229,8 +233,9 @@ class LoginStateHolderTest {
         holder.onEvent(LoginEvent.RestoreSession)
         advanceUntilIdle()
 
-        assertError(holder, AppError.MissingProfile)
-        assertEquals(1, auth.signOutCallCount)
+        // M7: la restauracion tambien ofrece completar el perfil.
+        assertTrue(holder.state.value.perfilPendiente)
+        assertEquals(0, auth.signOutCallCount)
     }
 
     @Test

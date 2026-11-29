@@ -225,6 +225,28 @@ class AndroidDeliveryAuditTest {
     }
 
     @Test
+    fun reglas_validan_perfil_y_direcciones_solo_del_dueno_m7() {
+        val rules = projectRoot().resolve("firestore.rules").readText()
+        val perfil = rules.substringAfter("function validProfileFields(data)").substringBefore("function validAddressData")
+        assertTrue(perfil.contains("data.telefono.matches('^9[0-9]{8}$')"))
+        assertTrue(perfil.contains("data.nombre.size() >= 3"))
+
+        val usuarios = rules.substringAfter("match /usuarios/{uid}").substringBefore("match /direcciones/{direccionId}")
+        assertTrue(usuarios.substringAfter("allow create").substringBefore("allow update").contains("validProfileFields(request.resource.data)"))
+        assertTrue(usuarios.substringAfter("allow update").contains("validProfileFields(request.resource.data)"))
+
+        val direcciones = rules.substringAfter("match /direcciones/{direccionId}").substringBefore("match /productos/{productoId}")
+        assertTrue(direcciones.contains("allow read, delete: if signedIn() && uid == request.auth.uid;"))
+        assertTrue(direcciones.substringAfter("allow create").contains("uid == request.auth.uid"))
+        assertTrue(direcciones.substringAfter("allow update").contains("uid == request.auth.uid"))
+        val campos = rules.substringAfter("function validAddressData(data)").substringBefore("match /usuarios/{uid}")
+        assertTrue(campos.contains("data.keys().hasOnly(["))
+
+        val doc = projectRoot().resolve("FIRESTORE_ESTRUCTURA.md").readText()
+        assertTrue(doc.contains("usuarios/{uid}/direcciones/{direccionId}"))
+    }
+
+    @Test
     fun repositorio_android_escribe_entrega_en_el_mismo_batch_m5() {
         val source = projectRoot()
             .resolve("shared/src/androidMain/kotlin/com/tiochepe/delivery/data/firebase/AndroidFirestoreOrderRepository.kt")
