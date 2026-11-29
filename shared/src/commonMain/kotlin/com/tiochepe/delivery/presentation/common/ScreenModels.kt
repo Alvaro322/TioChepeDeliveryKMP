@@ -37,7 +37,10 @@ data class PedidoUi(
     val productos: List<String>,
     val seguimientoTexto: String,
     val ultimoCambioTexto: String?,
-    val historialTextos: List<String>
+    val historialTextos: List<String>,
+    /** Resumen guardado en el pedido ("2x Pollo 1/4, 1x Gaseosa"); null en pedidos antiguos. */
+    val resumenProductos: String? = null,
+    val cantidadItems: Int? = null
 )
 
 data class EstadoCantidadUi(
@@ -52,5 +55,7 @@ data class AdministradorResumenUi(
     val cantidades: List<EstadoCantidadUi>,
     val productosDisponibles: List<ProductoUi>,
     val ultimosCambios: List<String>,
-    val ultimosPedidos: List<PedidoUi>
+    val ultimosPedidos: List<PedidoUi>,
+    /** true si puede haber mas pedidos para "Cargar mas". */
+    val hayMasPedidos: Boolean = false
 )

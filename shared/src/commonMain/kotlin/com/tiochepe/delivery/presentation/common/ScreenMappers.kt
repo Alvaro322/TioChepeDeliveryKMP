@@ -53,7 +53,9 @@ fun Pedido.toUi(
     ultimoCambioTexto = ultimoCambio?.let { change ->
         "Historial: \u00FAltimo cambio a ${change.estadoNuevo.asLabel()} por ${change.rolVisual}. ${change.observacion}"
     },
-    historialTextos = historial.ifEmpty { ultimoCambio?.let { listOf(it) }.orEmpty() }.map { it.toHistoryText() }
+    historialTextos = historial.ifEmpty { ultimoCambio?.let { listOf(it) }.orEmpty() }.map { it.toHistoryText() },
+    resumenProductos = resumenItems?.takeIf { it.isNotBlank() },
+    cantidadItems = cantidadItems
 )
 
 fun ResumenAdministrador.toUi(): AdministradorResumenUi = AdministradorResumenUi(
@@ -67,10 +69,17 @@ fun ResumenAdministrador.toUi(): AdministradorResumenUi = AdministradorResumenUi
         )
     },
     productosDisponibles = productosDisponibles.map { it.toUi() },
-    ultimosCambios = ultimosCambios.map { change ->
-        "${change.estadoNuevo.asLabel()} por ${change.usuarioNombre} (${change.rolVisual}): ${change.observacion}"
+    // Las listas ya no leen el historial: si no hay cambios cargados se muestra el estado actual
+    // de los pedidos mas recientes (el historial completo esta en "Ver detalle").
+    ultimosCambios = if (ultimosCambios.isNotEmpty()) {
+        ultimosCambios.map { change ->
+            "${change.estadoNuevo.asLabel()} por ${change.usuarioNombre} (${change.rolVisual}): ${change.observacion}"
+        }
+    } else {
+        ultimosPedidos.take(5).map { pedido -> "Pedido #${pedido.id.takeLast(6)}: ${pedido.estado.asLabel()}" }
     },
-    ultimosPedidos = ultimosPedidos.map { pedido -> pedido.toUiForRole(RolUsuario.ADMIN) }
+    ultimosPedidos = ultimosPedidos.map { pedido -> pedido.toUiForRole(RolUsuario.ADMIN) },
+    hayMasPedidos = hayMasPedidos
 )
 
 private fun HistorialEstadoPedido.toHistoryText(): String {

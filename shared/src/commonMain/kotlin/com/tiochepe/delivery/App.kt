@@ -3,6 +3,7 @@ package com.tiochepe.delivery
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -22,6 +23,8 @@ import com.tiochepe.delivery.domain.usecase.ConfirmarPedidoUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarPedidosPorRolUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarPedidosRecepcionUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarResumenAdministradorUseCase
+import com.tiochepe.delivery.domain.usecase.ConsultarPedidosAdminUseCase
+import com.tiochepe.delivery.domain.usecase.ObtenerDetallePedidoUseCase
 import com.tiochepe.delivery.domain.usecase.CambiarDisponibilidadProductoUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarProductosAdminUseCase
 import com.tiochepe.delivery.domain.usecase.EliminarProductoUseCase
@@ -52,6 +55,10 @@ import com.tiochepe.delivery.presentation.cocina.CocinaScreen
 import com.tiochepe.delivery.presentation.cocina.CocinaScreenEffect
 import com.tiochepe.delivery.presentation.cocina.CocinaScreenEvent
 import com.tiochepe.delivery.presentation.cocina.CocinaStateHolder
+import com.tiochepe.delivery.presentation.detalle.DetallePedidoDialog
+import com.tiochepe.delivery.presentation.detalle.DetallePedidoEvent
+import com.tiochepe.delivery.presentation.detalle.DetallePedidoStateHolder
+import com.tiochepe.delivery.presentation.screen.LocalAbrirDetallePedido
 import com.tiochepe.delivery.presentation.login.LoginEffect
 import com.tiochepe.delivery.presentation.login.LoginEvent
 import com.tiochepe.delivery.presentation.login.LoginScreen
@@ -107,6 +114,8 @@ fun App(dependencies: AppDependencies? = null) {
     val consultarResumenAdministrador = remember(productRepository, orderRepository) {
         ConsultarResumenAdministradorUseCase(productRepository, orderRepository)
     }
+    val consultarPedidosAdmin = remember(orderRepository) { ConsultarPedidosAdminUseCase(orderRepository) }
+    val obtenerDetallePedido = remember(orderRepository) { ObtenerDetallePedidoUseCase(orderRepository) }
     val consultarProductosAdmin = remember(productRepository) { ConsultarProductosAdminUseCase(productRepository) }
     val guardarProducto = remember(productRepository) { GuardarProductoUseCase(productRepository) }
     val cambiarDisponibilidadProducto = remember(productRepository) { CambiarDisponibilidadProductoUseCase(productRepository) }
@@ -164,6 +173,7 @@ fun App(dependencies: AppDependencies? = null) {
     val administradorStateHolder = remember {
         AdministradorStateHolder(
             consultarResumen = consultarResumenAdministrador,
+            consultarPedidosAdmin = consultarPedidosAdmin,
             consultarProductos = consultarProductosAdmin,
             guardarProducto = guardarProducto,
             cambiarDisponibilidad = cambiarDisponibilidadProducto,
@@ -178,7 +188,12 @@ fun App(dependencies: AppDependencies? = null) {
         )
     }
 
+    val detallePedidoStateHolder = remember {
+        DetallePedidoStateHolder(obtenerDetallePedido = obtenerDetallePedido, scope = scope)
+    }
+
     fun clearModuleStates() {
+        detallePedidoStateHolder.clearPrivateState()
         clienteStateHolder.clearPrivateState()
         recepcionStateHolder.clearPrivateState()
         cocinaStateHolder.clearPrivateState()
@@ -196,6 +211,7 @@ fun App(dependencies: AppDependencies? = null) {
     val repartidorState by repartidorStateHolder.state.collectAsState()
     val administradorState by administradorStateHolder.state.collectAsState()
     val reportesState by reportesStateHolder.state.collectAsState()
+    val detallePedidoState by detallePedidoStateHolder.state.collectAsState()
     var message by remember { mutableStateOf<String?>(null) }
     var showRegister by remember { mutableStateOf(false) }
 
@@ -345,56 +361,62 @@ fun App(dependencies: AppDependencies? = null) {
                 val sessionName = session.nombre
                 val sessionRole = SessionRouter.roleLabel(session.rol)
                 val signOut = { loginStateHolder.onEvent(LoginEvent.SignOut) }
-                when (module) {
-                    DemoModule.SELECTOR -> Unit
-                    DemoModule.CLIENTE -> ClienteScreen(
-                        state = clienteState,
-                        message = message,
-                        onBack = null,
-                        sessionName = sessionName,
-                        sessionRole = sessionRole,
-                        onSignOut = signOut,
-                        onEvent = clienteStateHolder::onEvent
-                    )
-                    DemoModule.RECEPCION -> RecepcionScreen(
-                        state = recepcionState,
-                        message = message,
-                        onBack = null,
-                        sessionName = sessionName,
-                        sessionRole = sessionRole,
-                        onSignOut = signOut,
-                        onEvent = recepcionStateHolder::onEvent
-                    )
-                    DemoModule.COCINA -> CocinaScreen(
-                        state = cocinaState,
-                        message = message,
-                        onBack = null,
-                        sessionName = sessionName,
-                        sessionRole = sessionRole,
-                        onSignOut = signOut,
-                        onEvent = cocinaStateHolder::onEvent
-                    )
-                    DemoModule.REPARTIDOR -> RepartidorScreen(
-                        state = repartidorState,
-                        message = message,
-                        onBack = null,
-                        sessionName = sessionName,
-                        sessionRole = sessionRole,
-                        onSignOut = signOut,
-                        onEvent = repartidorStateHolder::onEvent
-                    )
-                    DemoModule.ADMINISTRADOR -> AdministradorScreen(
-                        state = administradorState,
-                        message = message,
-                        onBack = null,
-                        sessionName = sessionName,
-                        sessionRole = sessionRole,
-                        onSignOut = signOut,
-                        reportes = reportesState,
-                        onReportesEvent = reportesStateHolder::onEvent,
-                        onEvent = administradorStateHolder::onEvent
-                    )
+                val abrirDetalle: (String) -> Unit = { pedidoId ->
+                    detallePedidoStateHolder.onEvent(DetallePedidoEvent.Abrir(pedidoId, session.rol))
                 }
+                CompositionLocalProvider(LocalAbrirDetallePedido provides abrirDetalle) {
+                    when (module) {
+                        DemoModule.SELECTOR -> Unit
+                        DemoModule.CLIENTE -> ClienteScreen(
+                            state = clienteState,
+                            message = message,
+                            onBack = null,
+                            sessionName = sessionName,
+                            sessionRole = sessionRole,
+                            onSignOut = signOut,
+                            onEvent = clienteStateHolder::onEvent
+                        )
+                        DemoModule.RECEPCION -> RecepcionScreen(
+                            state = recepcionState,
+                            message = message,
+                            onBack = null,
+                            sessionName = sessionName,
+                            sessionRole = sessionRole,
+                            onSignOut = signOut,
+                            onEvent = recepcionStateHolder::onEvent
+                        )
+                        DemoModule.COCINA -> CocinaScreen(
+                            state = cocinaState,
+                            message = message,
+                            onBack = null,
+                            sessionName = sessionName,
+                            sessionRole = sessionRole,
+                            onSignOut = signOut,
+                            onEvent = cocinaStateHolder::onEvent
+                        )
+                        DemoModule.REPARTIDOR -> RepartidorScreen(
+                            state = repartidorState,
+                            message = message,
+                            onBack = null,
+                            sessionName = sessionName,
+                            sessionRole = sessionRole,
+                            onSignOut = signOut,
+                            onEvent = repartidorStateHolder::onEvent
+                        )
+                        DemoModule.ADMINISTRADOR -> AdministradorScreen(
+                            state = administradorState,
+                            message = message,
+                            onBack = null,
+                            sessionName = sessionName,
+                            sessionRole = sessionRole,
+                            onSignOut = signOut,
+                            reportes = reportesState,
+                            onReportesEvent = reportesStateHolder::onEvent,
+                            onEvent = administradorStateHolder::onEvent
+                        )
+                    }
+                }
+                DetallePedidoDialog(state = detallePedidoState, onEvent = detallePedidoStateHolder::onEvent)
             }
         }
     }

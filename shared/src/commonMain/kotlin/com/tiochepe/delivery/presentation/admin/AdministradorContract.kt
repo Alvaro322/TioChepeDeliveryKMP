@@ -13,7 +13,9 @@ data class AdministradorScreenState(
     /** Producto pendiente de confirmacion para eliminar; null = sin dialogo. */
     val productoPorEliminar: ProductoUi? = null,
     /** true mientras se guarda, elimina o cambia disponibilidad de un producto. */
-    val guardandoProducto: Boolean = false
+    val guardandoProducto: Boolean = false,
+    /** true mientras se pide la siguiente pagina de pedidos ("Cargar mas"). */
+    val cargandoMasPedidos: Boolean = false
 )
 
 /** Datos del formulario de producto. El precio se escribe en soles (ej. "18.50"). */
@@ -34,6 +36,7 @@ data class ProductoFormularioUi(
 sealed interface AdministradorScreenEvent {
     data object Load : AdministradorScreenEvent
     data object Retry : AdministradorScreenEvent
+    data object CargarMasPedidos : AdministradorScreenEvent
 
     data object NuevoProducto : AdministradorScreenEvent
     data class EditarProducto(val productId: String) : AdministradorScreenEvent

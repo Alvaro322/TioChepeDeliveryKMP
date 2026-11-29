@@ -73,16 +73,27 @@ fun AdministradorScreen(
                     SummaryCard(title = item.etiqueta, value = item.cantidad.toString())
                 }
 
-                SectionTitle(title = "Últimos pedidos", subtitle = "Solo lectura para supervisión.")
+                SectionTitle(
+                    title = "Últimos pedidos",
+                    subtitle = "Solo lectura para supervisión. Mostrando ${summary.ultimosPedidos.size} de ${summary.totalPedidos}."
+                )
                 if (summary.ultimosPedidos.isEmpty()) {
                     SummaryCard(title = "Pedidos recientes", value = "Sin pedidos")
                 } else {
                     BoundedLazyList(items = summary.ultimosPedidos) { order ->
                         PedidoCard(order = order, showDeliveryData = false)
                     }
+                    if (summary.hayMasPedidos) {
+                        SecondaryButton(
+                            text = if (state.cargandoMasPedidos) "Cargando..." else "Cargar más",
+                            enabled = !state.cargandoMasPedidos,
+                            onClick = { onEvent(AdministradorScreenEvent.CargarMasPedidos) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
 
-                SectionTitle(title = "Últimos cambios")
+                SectionTitle(title = "Últimos cambios", subtitle = "Estado actual de los pedidos más recientes.")
                 if (summary.ultimosCambios.isEmpty()) {
                     SummaryCard(title = "Historial", value = "Sin historial registrado")
                 } else {

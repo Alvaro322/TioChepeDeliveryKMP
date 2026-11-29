@@ -9,6 +9,7 @@ import com.tiochepe.delivery.data.fake.FakeOrderRepository
 import com.tiochepe.delivery.data.fake.FakeProductRepository
 import com.tiochepe.delivery.domain.usecase.CambiarDisponibilidadProductoUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarProductosAdminUseCase
+import com.tiochepe.delivery.domain.usecase.ConsultarPedidosAdminUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarResumenAdministradorUseCase
 import com.tiochepe.delivery.domain.usecase.EliminarProductoUseCase
 import com.tiochepe.delivery.domain.usecase.GuardarProductoUseCase
@@ -254,6 +255,7 @@ class AdministradorProductosStateHolderTest {
         orders: FakeOrderRepository = FakeOrderRepository(operationDelayMillis = 0L)
     ): AdministradorStateHolder = AdministradorStateHolder(
         consultarResumen = ConsultarResumenAdministradorUseCase(products, orders),
+        consultarPedidosAdmin = ConsultarPedidosAdminUseCase(orders),
         consultarProductos = ConsultarProductosAdminUseCase(products),
         guardarProducto = GuardarProductoUseCase(products),
         cambiarDisponibilidad = CambiarDisponibilidadProductoUseCase(products),

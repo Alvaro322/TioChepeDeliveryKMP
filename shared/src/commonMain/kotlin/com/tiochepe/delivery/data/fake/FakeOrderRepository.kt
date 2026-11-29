@@ -2,12 +2,16 @@ package com.tiochepe.delivery.data.fake
 
 import com.tiochepe.delivery.core.AppError
 import com.tiochepe.delivery.core.AppResult
+import com.tiochepe.delivery.domain.model.ConteoPedidos
+import com.tiochepe.delivery.domain.model.CursorPedidos
 import com.tiochepe.delivery.domain.model.EstadoPedido
 import com.tiochepe.delivery.domain.model.HistorialEstadoPedido
 import com.tiochepe.delivery.domain.model.MetodoPagoPedido
+import com.tiochepe.delivery.domain.model.PaginaPedidos
 import com.tiochepe.delivery.domain.model.Pedido
 import com.tiochepe.delivery.domain.model.RolUsuario
 import com.tiochepe.delivery.domain.repository.OrderRepository
+import com.tiochepe.delivery.domain.usecase.GenerarResumenItemsUseCase
 import com.tiochepe.delivery.domain.usecase.ValidarTransicionEstadoUseCase
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -26,7 +30,8 @@ class FakeOrderRepository(
     private val currentRepartidorId: String = DEFAULT_REPARTIDOR_ID,
     private val currentRepartidorName: String = "Repartidor Demo",
     /** Hora actual en milisegundos; las pruebas la fijan para tener fechaCreacion conocida. */
-    private val reloj: () -> Long = ::ahoraMillis
+    private val reloj: () -> Long = ::ahoraMillis,
+    private val generarResumenItems: GenerarResumenItemsUseCase = GenerarResumenItemsUseCase()
 ) : OrderRepository {
     private val orders = MutableStateFlow(initialOrders)
     private val readFailureMode = MutableStateFlow(initialReadFailureMode)
@@ -66,13 +71,16 @@ class FakeOrderRepository(
             rolVisual = ROL_CLIENTE,
             observacion = "Pedido registrado por el cliente"
         )
+        val resumen = generarResumenItems(order.detalles)
         val created = order.copy(
             id = order.id.ifBlank { "pedido-${nextOrderNumber++}" },
             estado = EstadoPedido.RECIBIDO,
             metodoPago = MetodoPagoPedido.normalizar(order.metodoPago),
             historial = listOf(initialHistory),
             ultimoCambio = initialHistory,
-            fechaCreacionMillis = order.fechaCreacionMillis ?: reloj()
+            fechaCreacionMillis = order.fechaCreacionMillis ?: reloj(),
+            resumenItems = resumen.texto,
+            cantidadItems = resumen.cantidad
         )
         orders.value = orders.value + created
         history[created.id] = listOf(initialHistory)
@@ -118,6 +126,7 @@ class FakeOrderRepository(
 
     // Igual que la consulta de Firestore: rango [desde, hasta) sobre fechaCreacion, mas reciente primero.
     // Los pedidos sin fecha (serverTimestamp pendiente) no entran, como en Firestore.
+    // Como en Firestore, trae items pero no historial.
     override suspend fun consultarPedidosPorFecha(desdeMillis: Long, hastaMillis: Long): AppResult<List<Pedido>> {
         delay(operationDelayMillis)
         readFailureMode.value.toAppError()?.let { return AppResult.Failure(it) }
@@ -127,8 +136,70 @@ class FakeOrderRepository(
                 fecha != null && fecha >= desdeMillis && fecha < hastaMillis
             }
             .sortedByDescending { it.fechaCreacionMillis }
+            .map { it.copy(historial = emptyList(), ultimoCambio = null) }
         return AppResult.Success(enRango)
     }
+
+    override suspend fun obtenerDetallePedido(orderId: String): AppResult<Pedido> {
+        delay(operationDelayMillis)
+        readFailureMode.value.toAppError()?.let { return AppResult.Failure(it) }
+        val order = orders.value.firstOrNull { it.id == orderId } ?: return AppResult.Failure(AppError.NotFound("pedido"))
+        lecturasDetalle++
+        val orderHistory = history[orderId].orEmpty()
+        return AppResult.Success(order.copy(historial = orderHistory, ultimoCambio = orderHistory.lastOrNull()))
+    }
+
+    // Igual que orderBy(fechaCreacion desc, __name__ desc).startAfter(cursor).limit(limite).
+    override suspend fun consultarPedidosAdmin(limite: Int, despuesDe: CursorPedidos?): AppResult<PaginaPedidos> {
+        delay(operationDelayMillis)
+        readFailureMode.value.toAppError()?.let { return AppResult.Failure(it) }
+        val ordenados = orders.value
+            .filter { it.fechaCreacionMillis != null }
+            .sortedWith(compareByDescending<Pedido> { it.fechaCreacionMillis }.thenByDescending { it.id })
+        val desde = if (despuesDe == null) {
+            ordenados
+        } else {
+            val cursorMillis = despuesDe.fechaSegundos * 1000L + despuesDe.fechaNanos / 1_000_000
+            ordenados.filter { order ->
+                val fecha = order.fechaCreacionMillis ?: 0L
+                fecha < cursorMillis || (fecha == cursorMillis && order.id < despuesDe.pedidoId)
+            }
+        }
+        val pagina = desde.take(limite)
+        val cursor = pagina.lastOrNull()?.let { last ->
+            val fecha = last.fechaCreacionMillis ?: 0L
+            CursorPedidos(
+                pedidoId = last.id,
+                fechaSegundos = fecha.floorDiv(1000L),
+                fechaNanos = (fecha.mod(1000L) * 1_000_000L).toInt()
+            )
+        }
+        return AppResult.Success(
+            PaginaPedidos(
+                pedidos = pagina.map { it.comoLista() },
+                cursor = cursor,
+                hayMas = pagina.size >= limite
+            )
+        )
+    }
+
+    // Igual que las agregaciones count()/sum() de Firestore: cuenta todos los pedidos, sin paginar.
+    override suspend fun contarPedidosAdmin(): AppResult<ConteoPedidos> {
+        delay(operationDelayMillis)
+        readFailureMode.value.toAppError()?.let { return AppResult.Failure(it) }
+        val current = orders.value
+        return AppResult.Success(
+            ConteoPedidos(
+                totalPedidos = current.size,
+                cantidadPorEstado = EstadoPedido.entries.associateWith { estado -> current.count { it.estado == estado } },
+                ventasEntregadasCentimos = current.filter { it.estado == EstadoPedido.ENTREGADO }.sumOf { it.totalCentimos }
+            )
+        )
+    }
+
+    /** Veces que se pidio el detalle (las pruebas verifican que las listas no lo piden). */
+    var lecturasDetalle: Int = 0
+        private set
 
     fun currentOrders(): List<Pedido> = orders.value
 
@@ -154,11 +225,15 @@ class FakeOrderRepository(
     }
 
     // Igual que un listener de Firestore: emite al inicio y cada vez que cambia el resultado filtrado.
+    // Como en Firestore, la lista trae solo el documento del pedido (sin items ni historial).
     private fun observeFiltered(predicate: (Pedido) -> Boolean): Flow<AppResult<List<Pedido>>> {
         return combine(orders, readFailureMode) { current, mode ->
-            mode.toAppError()?.let { AppResult.Failure(it) } ?: AppResult.Success(current.filter(predicate))
+            mode.toAppError()?.let { AppResult.Failure(it) }
+                ?: AppResult.Success(current.filter(predicate).map { it.comoLista() })
         }.distinctUntilChanged()
     }
+
+    private fun Pedido.comoLista(): Pedido = copy(detalles = emptyList(), historial = emptyList(), ultimoCambio = null)
 
     private fun Pedido.visibleFor(role: RolUsuario): Boolean = when (role) {
         RolUsuario.CLIENTE -> clienteId == CLIENTE_ID

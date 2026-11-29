@@ -45,6 +45,9 @@ Campos:
 - `deliveryCentimos`: number
 - `metodoPago`: `efectivo`, `yape`, `plin`
 - `observacionCliente`: string
+- `resumenItems`: string (M4) – resumen para las tarjetas, ej. "2x Pollo 1/4, 1x Gaseosa" (1 a 300 caracteres).
+  Pedidos antiguos no lo tienen.
+- `cantidadItems`: number (M4) – suma de cantidades. Pedidos antiguos no lo tienen.
 - `repartidorId`: string opcional
 - `repartidorNombre`: string opcional
 - `fechaAsignacion`: timestamp opcional
@@ -62,6 +65,15 @@ pedidos where fechaCreacion >= desde and fechaCreacion < hasta orderBy fechaCrea
   `pedidos`: `estado` ASC + `fechaCreacion` DESC.
 - Las reglas ya permiten al rol `admin` leer `pedidos`, `items` e `historialEstados`.
 - Los pedidos sin `fechaCreacion` (timestamp pendiente) no aparecen en el reporte.
+
+Lista paginada del admin (M4):
+
+```
+pedidos orderBy fechaCreacion desc, __name__ desc limit 30 [startAfter(fecha, id)]
+```
+
+- Índice automático de campo único; no requiere índice compuesto.
+- Totales del dashboard con agregaciones `count()` / `sum(totalCentimos)` sobre `pedidos`.
 
 ## pedidos/{pedidoId}/items
 

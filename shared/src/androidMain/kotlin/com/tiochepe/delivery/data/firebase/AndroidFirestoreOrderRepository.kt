@@ -2,34 +2,45 @@ package com.tiochepe.delivery.data.firebase
 
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.AggregateField
+import com.google.firebase.firestore.AggregateSource
+import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.tiochepe.delivery.core.AppError
 import com.tiochepe.delivery.core.AppResult
+import com.tiochepe.delivery.domain.model.ConteoPedidos
+import com.tiochepe.delivery.domain.model.CursorPedidos
 import com.tiochepe.delivery.domain.model.DetallePedido
 import com.tiochepe.delivery.domain.model.EstadoPedido
 import com.tiochepe.delivery.domain.model.HistorialEstadoPedido
 import com.tiochepe.delivery.domain.model.MetodoPagoPedido
+import com.tiochepe.delivery.domain.model.PaginaPedidos
 import com.tiochepe.delivery.domain.model.Pedido
 import com.tiochepe.delivery.domain.model.RolUsuario
 import com.tiochepe.delivery.domain.repository.OrderRepository
+import com.tiochepe.delivery.domain.usecase.GenerarResumenItemsUseCase
 import com.tiochepe.delivery.domain.usecase.ValidarTransicionEstadoUseCase
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.launch
 import java.util.Date
 
 class AndroidFirestoreOrderRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
     private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
-    private val validarTransicionEstado: ValidarTransicionEstadoUseCase = ValidarTransicionEstadoUseCase()
+    private val validarTransicionEstado: ValidarTransicionEstadoUseCase = ValidarTransicionEstadoUseCase(),
+    private val generarResumenItems: GenerarResumenItemsUseCase = GenerarResumenItemsUseCase()
 ) : OrderRepository {
     override fun observeMyOrders(): Flow<AppResult<List<Pedido>>> = flow {
         val userId = currentUserIdOrNull()
@@ -80,6 +91,7 @@ class AndroidFirestoreOrderRepository(
                 if (!MetodoPagoPedido.esValido(metodoPago)) {
                     return AppResult.Failure(AppError.Validation("Selecciona un metodo de pago valido."))
                 }
+                val resumen = generarResumenItems(order.detalles)
                 val orderData = mapOf(
                     FIELD_CLIENTE_ID to userId,
                     FIELD_CLIENTE_NOMBRE to clientProfile.nombre,
@@ -91,6 +103,8 @@ class AndroidFirestoreOrderRepository(
                     FIELD_DELIVERY_CENTIMOS to deliveryCentimos,
                     FIELD_METODO_PAGO to metodoPago,
                     FIELD_OBSERVACION_CLIENTE to order.observacionCliente.trim(),
+                    FIELD_RESUMEN_ITEMS to resumen.texto,
+                    FIELD_CANTIDAD_ITEMS to resumen.cantidad,
                     FIELD_FECHA_CREACION to FieldValue.serverTimestamp(),
                     FIELD_FECHA_ACTUALIZACION to FieldValue.serverTimestamp()
                 )
@@ -132,7 +146,10 @@ class AndroidFirestoreOrderRepository(
                         estado = EstadoPedido.RECIBIDO,
                         metodoPago = metodoPago,
                         observacionCliente = order.observacionCliente.trim(),
-                        ultimoCambio = initialHistory
+                        historial = listOf(initialHistory),
+                        ultimoCambio = initialHistory,
+                        resumenItems = resumen.texto,
+                        cantidadItems = resumen.cantidad
                     )
                 )
             }
@@ -197,6 +214,7 @@ class AndroidFirestoreOrderRepository(
     /**
      * Rango sobre un solo campo (fechaCreacion) + orderBy del mismo campo: usa el indice automatico
      * de campo unico, no necesita indice compuesto. Las reglas ya permiten al admin leer pedidos.
+     * El reporte necesita los items (top de productos): se leen en paralelo y sin historial.
      */
     override suspend fun consultarPedidosPorFecha(desdeMillis: Long, hastaMillis: Long): AppResult<List<Pedido>> = try {
         val snapshot = firestore.collection(ORDERS_COLLECTION)
@@ -205,7 +223,97 @@ class AndroidFirestoreOrderRepository(
             .orderBy(FIELD_FECHA_CREACION, Query.Direction.DESCENDING)
             .get()
             .awaitTask()
-        loadOrders(snapshot.documents)
+        AppResult.Success(loadOrdersWithItems(snapshot.documents))
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (throwable: Throwable) {
+        AppResult.Failure(AndroidFirebaseErrorMapper.map(throwable))
+    }
+
+    /** Detalle: 1 lectura del pedido + items + historial en paralelo. Solo al abrir el detalle. */
+    override suspend fun obtenerDetallePedido(orderId: String): AppResult<Pedido> = try {
+        val orderReference = firestore.collection(ORDERS_COLLECTION).document(orderId)
+        val snapshot = orderReference.get().awaitTask()
+        if (!snapshot.exists()) {
+            AppResult.Failure(AppError.NotFound("pedido"))
+        } else {
+            coroutineScope {
+                val items = async { loadItems(orderReference) }
+                val history = async { loadHistory(orderReference) }
+                val pedido = snapshot.toPedido(items.await(), history.await())
+                if (pedido == null) AppResult.Failure(AppError.NotFound("pedido")) else AppResult.Success(pedido)
+            }
+        }
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (throwable: Throwable) {
+        AppResult.Failure(AndroidFirebaseErrorMapper.map(throwable))
+    }
+
+    /**
+     * orderBy(fechaCreacion desc) + orderBy(__name__ desc) + limit: lo cubre el indice automatico
+     * de campo unico. El cursor guarda la fecha exacta (segundos + nanos) y el id para startAfter.
+     */
+    override suspend fun consultarPedidosAdmin(limite: Int, despuesDe: CursorPedidos?): AppResult<PaginaPedidos> = try {
+        var query = firestore.collection(ORDERS_COLLECTION)
+            .orderBy(FIELD_FECHA_CREACION, Query.Direction.DESCENDING)
+            .orderBy(FieldPath.documentId(), Query.Direction.DESCENDING)
+        if (despuesDe != null) {
+            query = query.startAfter(Timestamp(despuesDe.fechaSegundos, despuesDe.fechaNanos), despuesDe.pedidoId)
+        }
+        val documents = query.limit(limite.toLong()).get().awaitTask().documents
+        val cursor = documents.lastOrNull()?.let { last ->
+            last.getTimestamp(FIELD_FECHA_CREACION)?.let { fecha ->
+                CursorPedidos(pedidoId = last.id, fechaSegundos = fecha.seconds, fechaNanos = fecha.nanoseconds)
+            }
+        }
+        AppResult.Success(
+            PaginaPedidos(
+                pedidos = documents.mapNotNull { document -> document.toPedido() },
+                cursor = cursor,
+                hayMas = documents.size >= limite && cursor != null
+            )
+        )
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (throwable: Throwable) {
+        AppResult.Failure(AndroidFirebaseErrorMapper.map(throwable))
+    }
+
+    /**
+     * Agregaciones en el servidor: count() total, count() por estado y sum(totalCentimos) de entregados.
+     * Se cobran por entradas de indice (1 lectura por cada 1000), no 1 lectura por pedido.
+     */
+    override suspend fun contarPedidosAdmin(): AppResult<ConteoPedidos> = try {
+        val orders = firestore.collection(ORDERS_COLLECTION)
+        val ventasField = AggregateField.sum(FIELD_TOTAL_CENTIMOS)
+        coroutineScope {
+            val total = async { orders.count().get(AggregateSource.SERVER).awaitTask().count }
+            val porEstado = EstadoPedido.entries.map { estado ->
+                async {
+                    val cantidad = orders.whereEqualTo(FIELD_ESTADO, estado.toFirestoreValue())
+                        .count()
+                        .get(AggregateSource.SERVER)
+                        .awaitTask()
+                        .count
+                    estado to cantidad.toInt()
+                }
+            }
+            val ventas = async {
+                val snapshot = orders.whereEqualTo(FIELD_ESTADO, EstadoPedido.ENTREGADO.toFirestoreValue())
+                    .aggregate(ventasField)
+                    .get(AggregateSource.SERVER)
+                    .awaitTask()
+                (snapshot.get(ventasField) as? Number)?.toLong() ?: 0L
+            }
+            AppResult.Success(
+                ConteoPedidos(
+                    totalPedidos = total.await().toInt(),
+                    cantidadPorEstado = porEstado.awaitAll().toMap(),
+                    ventasEntregadasCentimos = ventas.await()
+                )
+            )
+        }
     } catch (cancellation: CancellationException) {
         throw cancellation
     } catch (throwable: Throwable) {
@@ -240,51 +348,46 @@ class AndroidFirestoreOrderRepository(
     }
 
     /**
-     * Escucha la consulta en tiempo real. Cada snapshot vuelve a leer items e historial;
-     * si llega un snapshot nuevo mientras se procesa el anterior, el anterior se cancela.
+     * Escucha la consulta en tiempo real. Cada snapshot se mapea solo con el documento del pedido
+     * (resumenItems para la tarjeta): no se leen items ni historial por pedido.
      * El listener se elimina en awaitClose cuando la pantalla deja de observar.
      */
     private fun observeQuery(query: Query): Flow<AppResult<List<Pedido>>> = callbackFlow {
-        var loadJob: Job? = null
         val registration = query.addSnapshotListener { snapshot, error ->
             if (error != null) {
-                loadJob?.cancel()
                 trySend(AppResult.Failure(AndroidFirebaseErrorMapper.map(error)))
                 close()
                 return@addSnapshotListener
             }
             if (snapshot == null) return@addSnapshotListener
-            loadJob?.cancel()
-            loadJob = launch { send(loadOrders(snapshot.documents)) }
+            val orders: AppResult<List<Pedido>> = try {
+                AppResult.Success(sortByNewest(snapshot.documents).mapNotNull { document -> document.toPedido() })
+            } catch (throwable: Throwable) {
+                AppResult.Failure(AndroidFirebaseErrorMapper.map(throwable))
+            }
+            trySend(orders)
         }
-        awaitClose {
-            loadJob?.cancel()
-            registration.remove()
-        }
+        awaitClose { registration.remove() }
     }
 
-    private suspend fun loadOrders(
-        documents: List<com.google.firebase.firestore.DocumentSnapshot>
-    ): AppResult<List<Pedido>> = try {
-        val orders = documents
-            .sortedWith(
-                compareByDescending<com.google.firebase.firestore.DocumentSnapshot> { document ->
-                    document.getTimestamp(FIELD_FECHA_CREACION)?.toDate()?.time ?: 0L
-                }.thenBy { document -> document.id }
-            )
-            .mapNotNull { document ->
-                val items = document.reference.collection(ITEMS_COLLECTION).get().awaitTask()
-                    .documents
-                    .mapNotNull { item -> item.toDetallePedido() }
-                val history = loadHistory(document.reference)
-                document.toPedido(items, history)
-            }
-        AppResult.Success(orders)
-    } catch (cancellation: CancellationException) {
-        throw cancellation
-    } catch (throwable: Throwable) {
-        AppResult.Failure(AndroidFirebaseErrorMapper.map(throwable))
+    private fun sortByNewest(documents: List<DocumentSnapshot>): List<DocumentSnapshot> = documents.sortedWith(
+        compareByDescending<DocumentSnapshot> { document ->
+            document.getTimestamp(FIELD_FECHA_CREACION)?.toDate()?.time ?: 0L
+        }.thenBy { document -> document.id }
+    )
+
+    /** Solo para el reporte: items de cada pedido en paralelo (sin historial). */
+    private suspend fun loadOrdersWithItems(documents: List<DocumentSnapshot>): List<Pedido> = coroutineScope {
+        sortByNewest(documents)
+            .map { document -> async { document.toPedido(loadItems(document.reference)) } }
+            .awaitAll()
+            .filterNotNull()
     }
+
+    private suspend fun loadItems(orderReference: DocumentReference): List<DetallePedido> =
+        orderReference.collection(ITEMS_COLLECTION).get().awaitTask()
+            .documents
+            .mapNotNull { item -> item.toDetallePedido() }
 
     private suspend fun loadClientProfile(userId: String): AppResult<ClientProfile> = try {
         val snapshot = firestore.collection(USERS_COLLECTION).document(userId).get().awaitTask()
@@ -313,9 +416,7 @@ class AndroidFirestoreOrderRepository(
         AppResult.Failure(AndroidFirebaseErrorMapper.map(throwable))
     }
 
-    private suspend fun loadHistory(
-        orderReference: com.google.firebase.firestore.DocumentReference
-    ): List<HistorialEstadoPedido> {
+    private suspend fun loadHistory(orderReference: DocumentReference): List<HistorialEstadoPedido> {
         val snapshot = orderReference.collection(HISTORY_COLLECTION)
             .orderBy(FIELD_FECHA, Query.Direction.ASCENDING)
             .get()
@@ -323,9 +424,13 @@ class AndroidFirestoreOrderRepository(
         return snapshot.documents.mapNotNull { document -> document.toHistorialEstadoPedido() }
     }
 
-    private fun com.google.firebase.firestore.DocumentSnapshot.toPedido(
-        items: List<DetallePedido>,
-        history: List<HistorialEstadoPedido>
+    /**
+     * Sin items (listas) el total es el guardado en el pedido; con items (detalle/reporte)
+     * se recalcula desde los items, que son la fuente confiable.
+     */
+    private fun DocumentSnapshot.toPedido(
+        items: List<DetallePedido> = emptyList(),
+        history: List<HistorialEstadoPedido> = emptyList()
     ): Pedido? {
         val estado = estadoPedidoFromFirestore(getString(FIELD_ESTADO)) ?: return null
         val storedTotalCentimos = getLong(FIELD_TOTAL_CENTIMOS) ?: 0L
@@ -354,11 +459,14 @@ class AndroidFirestoreOrderRepository(
             historial = history,
             solicitudId = null,
             ultimoCambio = history.lastOrNull(),
-            fechaCreacionMillis = getTimestamp(FIELD_FECHA_CREACION)?.toDate()?.time
+            fechaCreacionMillis = getTimestamp(FIELD_FECHA_CREACION)?.toDate()?.time,
+            // Pedidos antiguos no tienen estos campos: quedan null y la tarjeta invita a abrir el detalle.
+            resumenItems = getString(FIELD_RESUMEN_ITEMS)?.takeIf { it.isNotBlank() },
+            cantidadItems = getLong(FIELD_CANTIDAD_ITEMS)?.toInt()
         )
     }
 
-    private fun com.google.firebase.firestore.DocumentSnapshot.toDetallePedido(): DetallePedido? {
+    private fun DocumentSnapshot.toDetallePedido(): DetallePedido? {
         val productoId = getString(FIELD_PRODUCTO_ID)?.takeIf { it.isNotBlank() } ?: return null
         val nombre = getString(FIELD_ITEM_NOMBRE)?.takeIf { it.isNotBlank() } ?: return null
         val cantidad = getLong(FIELD_CANTIDAD)?.toInt() ?: return null
@@ -371,7 +479,7 @@ class AndroidFirestoreOrderRepository(
         )
     }
 
-    private fun com.google.firebase.firestore.DocumentSnapshot.toHistorialEstadoPedido(): HistorialEstadoPedido? {
+    private fun DocumentSnapshot.toHistorialEstadoPedido(): HistorialEstadoPedido? {
         val estadoNuevo = estadoPedidoFromFirestore(getString(FIELD_ESTADO_NUEVO)) ?: return null
         return HistorialEstadoPedido(
             estadoAnterior = estadoPedidoFromFirestore(getString(FIELD_ESTADO_ANTERIOR)),
@@ -434,6 +542,8 @@ class AndroidFirestoreOrderRepository(
         const val FIELD_REPARTIDOR_ID = "repartidorId"
         const val FIELD_REPARTIDOR_NOMBRE = "repartidorNombre"
         const val FIELD_FECHA_ASIGNACION = "fechaAsignacion"
+        const val FIELD_RESUMEN_ITEMS = "resumenItems"
+        const val FIELD_CANTIDAD_ITEMS = "cantidadItems"
 
         const val FIELD_PRODUCTO_ID = "productoId"
         const val FIELD_ITEM_NOMBRE = "nombre"

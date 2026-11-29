@@ -190,6 +190,33 @@ class AndroidDeliveryAuditTest {
     }
 
     @Test
+    fun reglas_aceptan_resumen_items_al_crear_pedido_m4() {
+        val rules = projectRoot().resolve("firestore.rules").readText()
+        val create = rules.substringAfter("function validOrderCreate()").substringBefore("function validOrderUpdate()")
+        assertTrue(create.contains("request.resource.data.resumenItems is string"))
+        assertTrue(create.contains("request.resource.data.resumenItems.size() <= 300"))
+        assertTrue(create.contains("request.resource.data.cantidadItems is int"))
+        assertTrue(create.contains("\"resumenItems\","))
+        assertTrue(create.contains("\"cantidadItems\","))
+        // El resumen solo se escribe al crear: la actualizacion de estado no puede tocarlo.
+        val update = rules.substringAfter("function validOrderUpdate()").substringBefore("function validProductData")
+        assertTrue(!update.contains("resumenItems"))
+    }
+
+    @Test
+    fun repositorio_android_no_lee_items_en_las_listas_m4() {
+        val source = projectRoot()
+            .resolve("shared/src/androidMain/kotlin/com/tiochepe/delivery/data/firebase/AndroidFirestoreOrderRepository.kt")
+            .readText()
+        val observe = source.substringAfter("private fun observeQuery").substringBefore("private fun sortByNewest")
+        assertTrue(!observe.contains("ITEMS_COLLECTION"))
+        assertTrue(!observe.contains("loadHistory"))
+        assertTrue(source.contains(".limit(limite.toLong())"))
+        assertTrue(source.contains("startAfter("))
+        assertTrue(source.contains("AggregateField.sum(FIELD_TOTAL_CENTIMOS)"))
+    }
+
+    @Test
     fun reglas_permiten_tomar_pedido_con_campos_agregados_por_repartidor() {
         val rules = projectRoot().resolve("firestore.rules").readText()
 

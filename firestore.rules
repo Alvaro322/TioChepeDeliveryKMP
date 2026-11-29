@@ -163,6 +163,12 @@ service cloud.firestore {
         request.resource.data.metodoPago is string &&
         validPayment(request.resource.data.metodoPago) &&
         request.resource.data.observacionCliente is string &&
+        // M4: resumen para las tarjetas (las listas no leen la subcoleccion items).
+        request.resource.data.resumenItems is string &&
+        request.resource.data.resumenItems.size() > 0 &&
+        request.resource.data.resumenItems.size() <= 300 &&
+        request.resource.data.cantidadItems is int &&
+        request.resource.data.cantidadItems > 0 &&
         request.resource.data.keys().hasOnly([
           "clienteId",
           "clienteNombre",
@@ -174,6 +180,8 @@ service cloud.firestore {
           "deliveryCentimos",
           "metodoPago",
           "observacionCliente",
+          "resumenItems",
+          "cantidadItems",
           "fechaCreacion",
           "fechaActualizacion"
         ]);

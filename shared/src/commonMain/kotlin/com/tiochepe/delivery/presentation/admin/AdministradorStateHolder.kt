@@ -3,8 +3,12 @@ package com.tiochepe.delivery.presentation.admin
 import com.tiochepe.delivery.core.AppError
 import com.tiochepe.delivery.core.AppResult
 import com.tiochepe.delivery.core.toUserMessage
+import com.tiochepe.delivery.domain.model.CursorPedidos
+import com.tiochepe.delivery.domain.model.Pedido
 import com.tiochepe.delivery.domain.model.Producto
+import com.tiochepe.delivery.domain.model.RolUsuario
 import com.tiochepe.delivery.domain.usecase.CambiarDisponibilidadProductoUseCase
+import com.tiochepe.delivery.domain.usecase.ConsultarPedidosAdminUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarProductosAdminUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarResumenAdministradorUseCase
 import com.tiochepe.delivery.domain.usecase.EliminarProductoUseCase
@@ -16,6 +20,7 @@ import com.tiochepe.delivery.presentation.common.canRetryRead
 import com.tiochepe.delivery.presentation.common.solesACentimosOrNull
 import com.tiochepe.delivery.presentation.common.toListUiState
 import com.tiochepe.delivery.presentation.common.toUi
+import com.tiochepe.delivery.presentation.common.toUiForRole
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,6 +36,7 @@ import kotlinx.coroutines.launch
 
 class AdministradorStateHolder(
     private val consultarResumen: ConsultarResumenAdministradorUseCase,
+    private val consultarPedidosAdmin: ConsultarPedidosAdminUseCase,
     private val consultarProductos: ConsultarProductosAdminUseCase,
     private val guardarProducto: GuardarProductoUseCase,
     private val cambiarDisponibilidad: CambiarDisponibilidadProductoUseCase,
@@ -48,8 +54,14 @@ class AdministradorStateHolder(
     /** Ultima lista leida del repositorio; se usa para abrir la edicion con datos completos. */
     private var productos: List<Producto> = emptyList()
 
+    /** Pedidos ya cargados (paginas acumuladas) y posicion para pedir la siguiente. */
+    private var pedidosCargados: List<Pedido> = emptyList()
+    private var cursorPedidos: CursorPedidos? = null
+
     fun clearPrivateState() {
         productos = emptyList()
+        pedidosCargados = emptyList()
+        cursorPedidos = null
         _state.value = AdministradorScreenState()
     }
 
@@ -57,6 +69,7 @@ class AdministradorStateHolder(
         when (event) {
             AdministradorScreenEvent.Load,
             AdministradorScreenEvent.Retry -> load()
+            AdministradorScreenEvent.CargarMasPedidos -> cargarMasPedidos()
             AdministradorScreenEvent.NuevoProducto -> abrirFormulario(ProductoFormularioUi())
             is AdministradorScreenEvent.EditarProducto -> editarProducto(event.productId)
             is AdministradorScreenEvent.CambiarNombre -> actualizarFormulario { it.copy(nombre = event.valor, errorNombre = null) }
@@ -88,9 +101,44 @@ class AdministradorStateHolder(
                 _state.update { it.copy(summaryState = UiState.Error(result.error, result.error.canRetryRead())) }
                 if (notificarError) showMessage(result.error.toUserMessage())
             }
-            is AppResult.Success -> _state.update {
-                it.copy(summaryState = if (result.data.totalPedidos == 0) UiState.Empty else UiState.Success(result.data.toUi()))
+            is AppResult.Success -> {
+                pedidosCargados = result.data.ultimosPedidos
+                cursorPedidos = result.data.cursorPedidos
+                _state.update {
+                    it.copy(summaryState = if (result.data.totalPedidos == 0) UiState.Empty else UiState.Success(result.data.toUi()))
+                }
             }
+        }
+    }
+
+    /** Pide la siguiente pagina (startAfter del ultimo pedido) y la agrega a la lista. */
+    private fun cargarMasPedidos() {
+        val current = _state.value
+        val resumen = (current.summaryState as? UiState.Success)?.data ?: return
+        val cursor = cursorPedidos ?: return
+        if (current.cargandoMasPedidos || !resumen.hayMasPedidos) return
+        scope.launch {
+            _state.update { it.copy(cargandoMasPedidos = true) }
+            when (val result = safeResult { consultarPedidosAdmin(cursor) }) {
+                is AppResult.Failure -> showMessage(result.error.toUserMessage())
+                is AppResult.Success -> {
+                    val pagina = result.data
+                    pedidosCargados = (pedidosCargados + pagina.pedidos).distinctBy { it.id }
+                    cursorPedidos = pagina.cursor ?: cursorPedidos
+                    _state.update { state ->
+                        val actual = (state.summaryState as? UiState.Success)?.data ?: return@update state
+                        state.copy(
+                            summaryState = UiState.Success(
+                                actual.copy(
+                                    ultimosPedidos = pedidosCargados.map { pedido -> pedido.toUiForRole(RolUsuario.ADMIN) },
+                                    hayMasPedidos = pagina.hayMas
+                                )
+                            )
+                        )
+                    }
+                }
+            }
+            _state.update { it.copy(cargandoMasPedidos = false) }
         }
     }
 

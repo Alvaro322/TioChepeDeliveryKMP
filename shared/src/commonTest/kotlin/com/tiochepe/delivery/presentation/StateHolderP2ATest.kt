@@ -17,6 +17,7 @@ import com.tiochepe.delivery.domain.usecase.CargarCatalogoUseCase
 import com.tiochepe.delivery.domain.usecase.ConfirmarPedidoUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarPedidosPorRolUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarPedidosRecepcionUseCase
+import com.tiochepe.delivery.domain.usecase.ConsultarPedidosAdminUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarResumenAdministradorUseCase
 import com.tiochepe.delivery.domain.usecase.CambiarDisponibilidadProductoUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarProductosAdminUseCase
@@ -570,6 +571,7 @@ class StateHolderP2ATest {
     ): AdministradorStateHolder {
         return AdministradorStateHolder(
             consultarResumen = ConsultarResumenAdministradorUseCase(productRepository, orderRepository),
+            consultarPedidosAdmin = ConsultarPedidosAdminUseCase(orderRepository),
             consultarProductos = ConsultarProductosAdminUseCase(productRepository),
             guardarProducto = GuardarProductoUseCase(productRepository),
             cambiarDisponibilidad = CambiarDisponibilidadProductoUseCase(productRepository),

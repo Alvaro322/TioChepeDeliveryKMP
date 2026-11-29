@@ -14,13 +14,18 @@
 - Recepción: pedidos con `estado = recibido`.
 - Cocina: pedidos con `estado in [confirmado, en_preparacion]`.
 - Repartidor: pedidos con `estado in [listo_entrega, en_camino]`.
-- Admin: resumen de pedidos, productos y últimos cambios.
+- Admin: totales con agregaciones (`count()` y `sum(totalCentimos)`) y lista paginada
+  `orderBy(fechaCreacion desc).limit(30)` con botón "Cargar más" (`startAfter`).
+- Todas las listas leen **solo el documento del pedido** (1 lectura por pedido). Los productos de la
+  tarjeta salen de `resumenItems`; items e historial se leen únicamente al tocar "Ver detalle".
 
 ## Riesgos al crecer
 
-- Muchas lecturas si el volumen de pedidos crece sin paginación.
+- Las bandejas por rol (recepción, cocina, repartidor, cliente) aún no tienen límite; solo crecen con
+  los pedidos activos de cada estado, no con el histórico.
 - Consultas por estado pueden requerir índices compuestos al ordenar por fecha.
-- Los items e historial como subcolecciones agregan lecturas adicionales por pedido.
+- Items e historial siguen siendo subcolecciones, pero desde M4 no se leen en las listas
+  (antes eran 2 consultas extra por pedido, en secuencia).
 - Datos de entrega dentro de `pedidos` dificultan seguridad por campo para cocina.
 
 ## Índices recomendados
@@ -32,12 +37,23 @@ Revisar en Firebase Console si Firestore solicita índices para:
 - `pedidos`: `estado ARRAY/IN`, `fechaCreacion DESC`, si se formaliza ordenamiento por múltiples estados.
 - `historialEstados`: `fecha DESC`.
 
+## Rendimiento implementado (M4)
+
+- `resumenItems` (ej. "2x Pollo 1/4, 1x Gaseosa", máx. 300 caracteres) y `cantidadItems` se guardan
+  en el pedido al crearlo; `firestore.rules` (`validOrderCreate`) los exige y valida.
+- Pedidos antiguos sin `resumenItems` se muestran igual: la tarjeta indica "Abre el detalle para ver
+  los productos" y el total sale de `totalCentimos`.
+- Detalle: 1 lectura del pedido + items + historial en paralelo, solo al abrirlo.
+- Admin: `orderBy(fechaCreacion desc, __name__ desc).limit(30)` + `startAfter(fecha, id)`; usa el índice
+  automático de campo único, sin índice compuesto.
+- Dashboard admin: `count()` total, `count()` por estado y `sum(totalCentimos)` de entregados
+  (se cobra 1 lectura por cada 1000 entradas de índice).
+- Reporte por fechas (M3): sigue leyendo items (los necesita para el top de productos), ahora en
+  paralelo y sin historial.
+
 ## Paginación futura
 
-- Agregar límite por pantalla, por ejemplo 20 a 50 pedidos.
-- Usar `startAfter` con `fechaCreacion` para paginación.
-- Cargar historial completo solo cuando el usuario abra el detalle del pedido.
-- Mantener en dashboard solo últimos cambios y totales necesarios.
+- Agregar límite a las bandejas por rol si el volumen de pedidos activos crece.
 
 ## Separación futura de datos sensibles
 

@@ -115,7 +115,9 @@ class P8SecurityAndDesignTest {
         assertNull(state.data.first().telefonoEntrega)
         assertNull(state.data.first().direccionEntrega)
         assertNull(state.data.first().referenciaEntrega)
-        assertTrue(state.data.first().productos.first().contains("1 x"))
+        // M4: la lista no trae items; cocina ve el resumen guardado en el pedido.
+        assertTrue(state.data.first().productos.isEmpty())
+        assertTrue(state.data.first().resumenProductos.orEmpty().contains("1x"))
     }
 
     @Test
@@ -278,7 +280,9 @@ class P8SecurityAndDesignTest {
             ),
             totalCentimos = 1800L,
             estado = status,
-            solicitudId = id
+            solicitudId = id,
+            resumenItems = "1x ${FakeData.productos.first().nombre}",
+            cantidadItems = 1
         )
     }
 }

@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -24,6 +25,12 @@ import androidx.compose.ui.unit.dp
 import com.tiochepe.delivery.domain.model.EstadoPedido
 import com.tiochepe.delivery.presentation.common.PedidoUi
 import com.tiochepe.delivery.presentation.theme.TioChepePalette
+
+/**
+ * Accion "Ver detalle" de las tarjetas: App.kt la provee con el rol de la sesion.
+ * Null (pruebas/previews) = la tarjeta no muestra el boton.
+ */
+val LocalAbrirDetallePedido = staticCompositionLocalOf<((String) -> Unit)?> { null }
 
 @Composable
 fun PedidoCard(
@@ -52,9 +59,18 @@ fun OrderCard(
                 DeliveryInfo(order)
             }
             OrderMeta(order)
-            ProductList(order.productos)
+            ProductList(order)
             StatusTimeline(current = order.estado)
             OrderHistory(order)
+            LocalAbrirDetallePedido.current?.let { abrirDetalle ->
+                if (order.id.isNotBlank()) {
+                    SecondaryButton(
+                        text = "Ver detalle",
+                        onClick = { abrirDetalle(order.id) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
             actions()
         }
     }
@@ -143,11 +159,23 @@ private fun InfoLine(label: String, value: String) {
     }
 }
 
+/**
+ * Las listas no traen items: se muestra resumenProductos. Pedidos antiguos sin resumen
+ * invitan a abrir el detalle. Si los items ya vienen cargados (detalle), se listan.
+ */
 @Composable
-private fun ProductList(products: List<String>) {
+private fun ProductList(order: PedidoUi) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Productos", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black)
-        products.forEach { product ->
+        val titulo = order.cantidadItems?.takeIf { it > 0 }?.let { "Productos ($it)" } ?: "Productos"
+        Text(titulo, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black)
+        if (order.productos.isEmpty()) {
+            Text(
+                text = order.resumenProductos ?: SIN_RESUMEN_PRODUCTOS,
+                style = MaterialTheme.typography.bodyMedium,
+                color = TioChepePalette.MutedText
+            )
+        }
+        order.productos.forEach { product ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                 Text("\u2022", color = TioChepePalette.Burgundy, fontWeight = FontWeight.Bold)
                 Text(
@@ -206,6 +234,8 @@ private fun OrderHistory(order: PedidoUi) {
         }
     }
 }
+
+const val SIN_RESUMEN_PRODUCTOS = "Abre el detalle para ver los productos."
 
 private fun PedidoUi.shortTitle(): String {
     val visibleId = id.takeLast(6).ifBlank { "nuevo" }
