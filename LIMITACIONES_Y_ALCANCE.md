@@ -10,12 +10,23 @@ iOS existe como estructura KMP y Compose. No se valido con Firebase Apple y no d
 
 ## Administrador
 
-El rol admin muestra un dashboard de supervision: conteos, ventas entregadas, productos disponibles, pedidos recientes y ultimos cambios. No crea productos, no edita usuarios internos y no exporta reportes.
+El rol admin muestra un dashboard de supervision: conteos, ventas entregadas, productos disponibles, pedidos recientes (paginados) y ultimos cambios. Desde M2 crea, edita y elimina productos, y desde M3 consulta reportes por fecha y los exporta en CSV. No edita usuarios internos ni exporta PDF/Excel.
 
 ## Seguimiento
 
-Desde M1 las bandejas de pedidos usan listeners Firestore en Android (`addSnapshotListener`) y avisos in-app. iOS sigue con repositorios fake. El catalogo y el panel admin usan actualizacion al refrescar.
+Desde M1 las bandejas de pedidos usan listeners Firestore en Android (`addSnapshotListener`) y avisos in-app. iOS sigue con repositorios fake. El catalogo, el panel admin y los reportes usan actualizacion al refrescar.
 
 ## Seguridad
 
 `firestore.rules` protege acceso basico por sesion, rol y estado. Para produccion se recomienda mover validaciones criticas a Cloud Functions, usar custom claims, activar App Check y probar reglas con Firebase Emulator Suite.
+
+## Privacidad de entrega
+
+Desde M5 telefono, direccion y referencia del cliente estan en `pedidos/{id}/privado/entrega`. Cocina no los lee y el repartidor los ve solo despues de tomar el pedido. Los pedidos creados antes de M5 conservan esos campos en el documento principal.
+
+## Trabajo futuro
+
+Quedaron fuera de esta entrega porque requieren el plan Blaze (pago por uso) de Firebase:
+
+- Validacion de totales con Cloud Functions: recalcular en el servidor precios, delivery y total contra `productos`, y aplicar cambio de estado e historial como una sola operacion de confianza. Hoy `firestore.rules` valida tipos y la aritmetica por linea, pero no el precio real del producto.
+- Notificaciones push con FCM: avisos de cambio de estado con la app cerrada (el envio requiere Cloud Functions). Hoy solo hay avisos in-app mientras la pantalla esta abierta.

@@ -46,6 +46,18 @@ Colecciones usadas:
 - `pedidos`
 - `pedidos/{pedidoId}/items`
 - `pedidos/{pedidoId}/historialEstados`
+- `pedidos/{pedidoId}/privado/entrega` (M5, telefono, direccion y referencia del cliente)
+
+Los precios y totales se guardan en centimos (`Long`). El detalle de campos esta en `FIRESTORE_ESTRUCTURA.md`.
+
+### Reglas de seguridad (`firestore.rules`)
+
+- `usuarios/{uid}`: cada usuario lee y edita solo su perfil; al crear o editar se valida nombre (3 a 80) y celular peruano (`^9[0-9]{8}$`); no se borra.
+- `usuarios/{uid}/direcciones`: solo el dueno lee, crea, edita y elimina.
+- `productos`: lectura para usuarios activos; crear, editar y eliminar solo `admin`, con campos validados (`keys().hasOnly`).
+- `pedidos`: cliente lee los suyos; recepcion los `recibido`; cocina los `confirmado` y `en_preparacion`; repartidor los `listo_entrega` y los `en_camino` asignados a el; admin todos. El cliente crea el pedido con totales y `resumenItems` validados; cada rol solo aplica sus transiciones de estado; no se borran.
+- `pedidos/{id}/items` e `historialEstados`: misma lectura que el pedido; no se editan ni se borran.
+- `pedidos/{id}/privado/entrega`: cliente dueno, recepcion mientras esta `recibido`, repartidor asignado y admin; cocina nunca. Se crea con el pedido y no se modifica.
 
 El archivo `firestore.rules` esta en la raiz del proyecto y `firebase.json` apunta a ese archivo para publicacion manual futura. Las reglas no se publican automaticamente desde este repositorio.
 
@@ -64,23 +76,43 @@ El archivo `firestore.rules` esta en la raiz del proyecto y `firebase.json` apun
 - Flujo de estados: recibido, confirmado, en_preparacion, listo_entrega, en_camino, entregado y cancelado.
 - Historial de estados por pedido.
 - Asignacion minima de repartidor al marcar en camino.
-- Dashboard de supervision administrativa.
+- Dashboard de supervision administrativa con totales por agregaciones `count()`/`sum()`.
+- CRUD de productos para el administrador.
+- Reportes de ventas por fecha con exportacion CSV.
+- Lista de pedidos del admin paginada ("Cargar mas").
+- Datos de entrega del cliente separados en `privado/entrega`.
 - Avisos in-app al actualizar y detectar cambios.
+
+## Novedades M1 a M9
+
+- M1 - Bandejas con actualizacion automatica: Recepcion, Cocina, Repartidor y "Mis pedidos" escuchan Firestore con listeners mientras la pantalla esta abierta.
+- M2 - CRUD de productos: el admin crea, edita, elimina y marca disponibilidad; el precio se escribe en soles y se guarda en centimos (minimo S/ 1.00). Las reglas solo permiten escribir a `admin`.
+- M3 - Reportes por fecha: el admin elige un rango (hoy, ultimos 7 dias, este mes o personalizado), ve ventas entregadas, ticket promedio, pedidos por estado, ventas por metodo de pago y productos mas vendidos, y comparte el reporte como CSV.
+- M4 - Rendimiento: las listas solo leen el documento del pedido (`resumenItems`, `cantidadItems`); items e historial se cargan al abrir "Ver detalle". Lista admin paginada de 30 en 30.
+- M5 - Privacidad de entrega: telefono, direccion y referencia pasan a `pedidos/{id}/privado/entrega`; cocina no los lee y el repartidor los ve solo despues de tomar el pedido.
+- M7 - Perfil y direcciones: "Mi perfil" para editar nombre y celular, direcciones guardadas en `usuarios/{uid}/direcciones` y pantalla "Completa tu perfil" cuando el registro se interrumpio.
+- M9 - Refactor: `App.kt` dividido en ensamblaje, efectos y navegacion; bandejas de Recepcion, Cocina y Repartidor comparten `BandejaPedidosStateHolder`; conversion de centimos unificada en `FirestoreCentimos.kt`.
 
 ## Funcionalidades parciales o futuras
 
 - Firebase iOS real pendiente.
 - Publicacion manual y prueba de `firestore.rules` pendiente en Firebase Console.
-- Validacion fuerte de precios y transiciones con Cloud Functions pendiente.
 - Roles endurecidos con custom claims pendiente.
 - App Check pendiente.
 - Gestion de usuarios internos pendiente.
-- Reportes por fecha y exportacion PDF/Excel pendientes.
+- Exportacion PDF/Excel pendiente (los reportes se exportan en CSV).
 - Release firmado pendiente.
+
+## Trabajo futuro
+
+Quedaron fuera de esta entrega porque requieren el plan Blaze (pago por uso) de Firebase:
+
+- Validacion de totales con Cloud Functions: recalcular en el servidor precios, delivery y total del pedido contra `productos`, y hacer las transiciones de estado e historial como una sola operacion de confianza. Hoy `firestore.rules` valida tipos y la aritmetica por linea, pero no compara contra el precio real del producto.
+- Notificaciones push con FCM: avisar al cliente y al personal de cambios de estado aunque la app este cerrada (requiere Cloud Functions para enviarlas). Hoy solo hay avisos in-app mientras la pantalla esta abierta.
 
 ## Seguimiento de pedidos
 
-Desde M1, en Android las bandejas de Recepcion, Cocina, Repartidor y "Mis pedidos" del cliente escuchan Firestore con `addSnapshotListener` (via `callbackFlow`) mientras la pantalla esta abierta; el listener se cierra al cambiar de modulo o cerrar sesion. Los avisos in-app se muestran cuando llega un pedido nuevo o cambia un estado. El catalogo y el panel admin siguen con actualizacion al refrescar. No hay servicios en segundo plano, WorkManager ni push notifications.
+Desde M1, en Android las bandejas de Recepcion, Cocina, Repartidor y "Mis pedidos" del cliente escuchan Firestore con `addSnapshotListener` (via `callbackFlow`) mientras la pantalla esta abierta; el listener se cierra al cambiar de modulo o cerrar sesion. Los avisos in-app se muestran cuando llega un pedido nuevo o cambia un estado. El catalogo, el panel admin y los reportes siguen con actualizacion al refrescar. No hay servicios en segundo plano, WorkManager ni push notifications.
 
 ## Instalacion Android
 
