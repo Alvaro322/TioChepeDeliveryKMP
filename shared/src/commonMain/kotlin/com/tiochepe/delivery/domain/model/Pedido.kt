@@ -6,6 +6,8 @@ data class Pedido(
     val telefonoEntrega: String? = null,
     val direccionEntrega: String? = null,
     val referenciaEntrega: String? = null,
+    /** M11A: viene de privado/entrega (lat/lng); solo la ven los roles que pueden leer la entrega. */
+    val ubicacionEntrega: UbicacionEntrega? = null,
     val metodoPago: String,
     val observaciones: String,
     val observacionCliente: String = observaciones,

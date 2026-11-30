@@ -24,6 +24,10 @@ Desde M1 las bandejas de pedidos usan listeners Firestore en Android (`addSnapsh
 
 Desde M5 telefono, direccion y referencia del cliente estan en `pedidos/{id}/privado/entrega`. Cocina no los lee y el repartidor los ve solo despues de tomar el pedido. Los pedidos creados antes de M5 conservan esos campos en el documento principal.
 
+## Ubicacion de entrega (M11A)
+
+El cliente puede marcar el punto de entrega en un mapa OpenStreetMap (osmdroid) o con "Usar mi ubicacion actual" (FusedLocationProviderClient). Es opcional: si niega el permiso, el pedido se registra con la direccion escrita. El repartidor ve el mapa con el pin del cliente y su posicion cuando el pedido esta `en_camino`, y "Como llegar" abre la app de mapas del telefono. No se usa Google Maps SDK ni APIs de pago. En iOS solo se muestra un aviso. Los mosaicos de OpenStreetMap requieren internet y su politica de uso no permite uso intensivo; para produccion conviene un proveedor de mosaicos propio.
+
 ## Trabajo futuro
 
 Quedaron fuera de esta entrega porque requieren el plan Blaze (pago por uso) de Firebase:

@@ -100,6 +100,7 @@ Campos:
 - `clienteTelefono`: string (hasta 30 caracteres; se toma del perfil del cliente)
 - `direccion`: string (1 a 300 caracteres)
 - `referencia`: string (hasta 300 caracteres)
+- `lat`, `lng`: number, opcionales (M11A). Vienen los dos o ninguno; `lat` entre -90 y 90 y `lng` entre -180 y 180 (`validDeliveryLocation`).
 
 Lectura (`firestore.rules`, `canReadDelivery`):
 

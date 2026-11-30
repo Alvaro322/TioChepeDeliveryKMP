@@ -6,6 +6,7 @@ import com.tiochepe.delivery.core.toUserMessage
 import com.tiochepe.delivery.domain.model.ItemCarrito
 import com.tiochepe.delivery.domain.model.Pedido
 import com.tiochepe.delivery.domain.model.RolUsuario
+import com.tiochepe.delivery.domain.model.UbicacionEntrega
 import com.tiochepe.delivery.domain.usecase.AgregarProductoUseCase
 import com.tiochepe.delivery.domain.usecase.CalcularSubtotalCarritoUseCase
 import com.tiochepe.delivery.domain.usecase.CalcularTotalPedidoUseCase
@@ -14,8 +15,10 @@ import com.tiochepe.delivery.domain.usecase.CargarCatalogoUseCase
 import com.tiochepe.delivery.domain.usecase.ConfirmarPedidoUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarDireccionesUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarPedidosPorRolUseCase
+import com.tiochepe.delivery.domain.usecase.ValidarUbicacionUseCase
 import com.tiochepe.delivery.presentation.UiState
 import com.tiochepe.delivery.presentation.common.PedidoUi
+import com.tiochepe.delivery.presentation.common.ResultadoUbicacion
 import com.tiochepe.delivery.presentation.common.asSoles
 import com.tiochepe.delivery.presentation.common.canRetryRead
 import com.tiochepe.delivery.presentation.common.inAppOrderAlerts
@@ -47,7 +50,8 @@ class ClienteStateHolder(
     private val calcularSubtotal: CalcularSubtotalCarritoUseCase = CalcularSubtotalCarritoUseCase(),
     private val calcularTotal: CalcularTotalPedidoUseCase = CalcularTotalPedidoUseCase(),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
-    private val loadDelayMillis: Long = 350L
+    private val loadDelayMillis: Long = 350L,
+    private val validarUbicacion: ValidarUbicacionUseCase = ValidarUbicacionUseCase()
 ) {
     private val _state = MutableStateFlow(ClienteScreenState())
     val state: StateFlow<ClienteScreenState> = _state.asStateFlow()
@@ -88,6 +92,50 @@ class ClienteStateHolder(
             is ClienteScreenEvent.PaymentMethodChanged -> updatePaymentMethod(event.value)
             is ClienteScreenEvent.OrderObservationChanged -> updateOrderObservation(event.value)
             ClienteScreenEvent.ConfirmOrder -> confirmOrder()
+            ClienteScreenEvent.MostrarMapaEntrega -> mostrarMapa()
+            is ClienteScreenEvent.MarcarUbicacion -> marcarUbicacion(event.ubicacion)
+            ClienteScreenEvent.QuitarUbicacion -> quitarUbicacion()
+            ClienteScreenEvent.UbicacionActualSolicitada -> iniciarBusquedaUbicacion()
+            is ClienteScreenEvent.UbicacionActualRecibida -> recibirUbicacionActual(event.resultado)
+        }
+    }
+
+    private fun mostrarMapa() {
+        if (_state.value.isBusy) return
+        _state.update { it.copy(mapaVisible = true) }
+    }
+
+    /** M11A: solo se guarda un punto dentro de rango (igual que firestore.rules). */
+    private fun marcarUbicacion(ubicacion: UbicacionEntrega) {
+        if (_state.value.isBusy) return
+        if (!validarUbicacion.esValida(ubicacion)) {
+            scope.launch { showMessage("La ubicación marcada no es válida.") }
+            return
+        }
+        _state.update { it.copy(ubicacionEntrega = ubicacion, mapaVisible = true, buscandoUbicacion = false) }
+    }
+
+    private fun quitarUbicacion() {
+        if (_state.value.isBusy) return
+        _state.update { it.copy(ubicacionEntrega = null, mapaVisible = false, buscandoUbicacion = false) }
+    }
+
+    private fun iniciarBusquedaUbicacion() {
+        if (_state.value.isBusy) return
+        _state.update { it.copy(buscandoUbicacion = true) }
+    }
+
+    /** Si niega el permiso o no hay GPS, el pedido sigue igual con la direccion escrita. */
+    private fun recibirUbicacionActual(resultado: ResultadoUbicacion) {
+        _state.update { it.copy(buscandoUbicacion = false) }
+        when (resultado) {
+            is ResultadoUbicacion.Obtenida -> marcarUbicacion(resultado.ubicacion)
+            ResultadoUbicacion.PermisoDenegado -> scope.launch {
+                showMessage("Sin permiso de ubicación. Puedes registrar el pedido solo con la dirección escrita.")
+            }
+            ResultadoUbicacion.NoDisponible -> scope.launch {
+                showMessage("No se pudo obtener tu ubicación. Marca el punto en el mapa o escribe la dirección.")
+            }
         }
     }
 
@@ -276,7 +324,8 @@ class ClienteStateHolder(
                     direccionEntrega = current.direccionEntrega,
                     referenciaEntrega = current.referenciaEntrega,
                     metodoPago = current.metodoPago,
-                    observacionCliente = current.observacionCliente
+                    observacionCliente = current.observacionCliente,
+                    ubicacionEntrega = current.ubicacionEntrega
                 )
             }) {
                 is AppResult.Failure -> showOrderCreationError(result.error)
@@ -290,7 +339,10 @@ class ClienteStateHolder(
                             metodoPago = com.tiochepe.delivery.domain.model.MetodoPagoPedido.EFECTIVO,
                             observacionCliente = "",
                             direccionError = null,
-                            direccionSeleccionadaId = null
+                            direccionSeleccionadaId = null,
+                            ubicacionEntrega = null,
+                            mapaVisible = false,
+                            buscandoUbicacion = false
                         )
                     }
                     refreshCart(isBusy = true)

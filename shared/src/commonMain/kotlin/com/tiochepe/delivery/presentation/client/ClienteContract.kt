@@ -2,10 +2,12 @@ package com.tiochepe.delivery.presentation.client
 
 import com.tiochepe.delivery.domain.model.Direccion
 import com.tiochepe.delivery.domain.model.MetodoPagoPedido
+import com.tiochepe.delivery.domain.model.UbicacionEntrega
 import com.tiochepe.delivery.presentation.UiState
 import com.tiochepe.delivery.presentation.common.CarritoItemUi
 import com.tiochepe.delivery.presentation.common.PedidoUi
 import com.tiochepe.delivery.presentation.common.ProductoUi
+import com.tiochepe.delivery.presentation.common.ResultadoUbicacion
 
 data class ClienteScreenState(
     val catalogState: UiState<List<ProductoUi>> = UiState.Idle,
@@ -26,6 +28,10 @@ data class ClienteScreenState(
     /** M7: direcciones de usuarios/{uid}/direcciones para elegir al confirmar. */
     val direccionesGuardadas: List<Direccion> = emptyList(),
     val direccionSeleccionadaId: String? = null,
+    /** M11A: punto de entrega opcional (pin en el mapa o "Usar mi ubicacion actual"). */
+    val ubicacionEntrega: UbicacionEntrega? = null,
+    val mapaVisible: Boolean = false,
+    val buscandoUbicacion: Boolean = false,
     val isBusy: Boolean = false,
     val isConfirming: Boolean = false
 )
@@ -52,6 +58,14 @@ sealed interface ClienteScreenEvent {
     data class PaymentMethodChanged(val value: String) : ClienteScreenEvent
     data class OrderObservationChanged(val value: String) : ClienteScreenEvent
     data object ConfirmOrder : ClienteScreenEvent
+    /** M11A: el cliente toca "Marcar en el mapa". */
+    data object MostrarMapaEntrega : ClienteScreenEvent
+    /** M11A: pin movido o tocado en el mapa. */
+    data class MarcarUbicacion(val ubicacion: UbicacionEntrega) : ClienteScreenEvent
+    data object QuitarUbicacion : ClienteScreenEvent
+    /** M11A: el cliente toca "Usar mi ubicacion actual" (la UI pide permiso y la posicion). */
+    data object UbicacionActualSolicitada : ClienteScreenEvent
+    data class UbicacionActualRecibida(val resultado: ResultadoUbicacion) : ClienteScreenEvent
 }
 
 sealed interface ClienteScreenEffect {

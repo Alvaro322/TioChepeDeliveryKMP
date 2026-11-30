@@ -18,7 +18,8 @@ Estos datos se usan solo para operar el pedido: identificar la sesión, registra
 ## Visibilidad por rol
 
 Desde M5 teléfono, dirección y referencia se guardan en `pedidos/{id}/privado/entrega`,
-no en el documento del pedido. Las reglas de Firestore limitan su lectura:
+no en el documento del pedido. Desde M11A el mismo documento puede tener `lat` y `lng` (punto de
+entrega opcional marcado en el mapa), con las mismas reglas de lectura. Las reglas de Firestore limitan su lectura:
 
 - Cliente: ve su perfil operativo y sus propios pedidos; los datos de entrega en el detalle del pedido.
 - Recepción: ve teléfono, dirección y referencia solo mientras el pedido está "recibido" (para confirmarlo o contactar al cliente).

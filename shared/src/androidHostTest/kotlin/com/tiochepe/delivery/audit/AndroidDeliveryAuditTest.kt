@@ -16,9 +16,9 @@ class AndroidDeliveryAuditTest {
             .readText()
 
         val forbiddenPermissions = listOf(
+            // M11A: ACCESS_FINE_LOCATION y ACCESS_COARSE_LOCATION ya no se prohiben (punto de entrega
+            // del cliente y posicion del repartidor; se piden en tiempo de ejecucion).
             "android.permission.CAMERA",
-            "android.permission.ACCESS_FINE_LOCATION",
-            "android.permission.ACCESS_COARSE_LOCATION",
             "android.permission.READ_CONTACTS",
             "android.permission.RECORD_AUDIO",
             "android.permission.POST_NOTIFICATIONS",
@@ -428,6 +428,29 @@ class AndroidDeliveryAuditTest {
         assertFalse(login.contains("Firebase"))
         assertFalse(register.contains("Firebase"))
         assertFalse(orderCards.contains("Firebase"))
+    }
+
+    @Test
+    fun ubicacion_m11a_usa_osm_valida_rango_y_no_usa_google_maps_sdk() {
+        val root = projectRoot()
+        val rules = root.resolve("firestore.rules").readText()
+        val ubicacion = rules.substringAfter("function validDeliveryLocation(data)").substringBefore("function validTransition")
+        assertTrue(rules.substringAfter("function validDeliveryCreate").contains("validDeliveryLocation(request.resource.data)"))
+        assertTrue(ubicacion.contains("data.lat >= -90 && data.lat <= 90"))
+        assertTrue(ubicacion.contains("data.lng >= -180 && data.lng <= 180"))
+        assertTrue(ubicacion.contains("data.lat is number && data.lng is number"))
+
+        val mapa = root.resolve(
+            "shared/src/androidMain/kotlin/com/tiochepe/delivery/presentation/common/MapaEntrega.android.kt"
+        ).readText()
+        assertTrue(mapa.contains("© OpenStreetMap contributors"))
+        assertTrue(mapa.contains("userAgentValue"))
+        assertTrue(mapa.contains("FusedLocationProviderClient") || mapa.contains("getFusedLocationProviderClient"))
+
+        val gradle = root.resolve("gradle/libs.versions.toml").readText()
+        assertTrue(gradle.contains("org.osmdroid:osmdroid-android"))
+        assertFalse(gradle.contains("play-services-maps"), "No se usa Google Maps SDK.")
+        assertFalse(gradle.contains("maps-compose"), "No se usa Google Maps SDK.")
     }
 
     private fun projectRoot(): File {

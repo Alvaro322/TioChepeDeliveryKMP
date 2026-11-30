@@ -7,10 +7,12 @@ import com.tiochepe.delivery.domain.model.EstadoPedido
 import com.tiochepe.delivery.domain.model.ItemCarrito
 import com.tiochepe.delivery.domain.model.MetodoPagoPedido
 import com.tiochepe.delivery.domain.model.Pedido
+import com.tiochepe.delivery.domain.model.UbicacionEntrega
 
 class CrearPedidoLocalUseCase(
     private val validarPedidoVacio: ValidarPedidoVacioUseCase = ValidarPedidoVacioUseCase(),
-    private val calcularTotalPedido: CalcularTotalPedidoUseCase = CalcularTotalPedidoUseCase()
+    private val calcularTotalPedido: CalcularTotalPedidoUseCase = CalcularTotalPedidoUseCase(),
+    private val validarUbicacion: ValidarUbicacionUseCase = ValidarUbicacionUseCase()
 ) {
     operator fun invoke(
         carrito: List<ItemCarrito>,
@@ -19,10 +21,16 @@ class CrearPedidoLocalUseCase(
         direccionEntrega: String = "Direcci\u00F3n pendiente",
         referenciaEntrega: String = "Sin referencia",
         metodoPago: String = MetodoPagoPedido.EFECTIVO,
-        observacionCliente: String = ""
+        observacionCliente: String = "",
+        ubicacionEntrega: UbicacionEntrega? = null
     ): AppResult<Pedido> {
         val validation = validarPedidoVacio(carrito)
         if (validation is AppResult.Failure) return validation
+        // M11A: la ubicacion es opcional; si viene, debe estar en rango (igual que firestore.rules).
+        if (ubicacionEntrega != null) {
+            val ubicacionValida = validarUbicacion(ubicacionEntrega)
+            if (ubicacionValida is AppResult.Failure) return ubicacionValida
+        }
         if (direccionEntrega.trim().isBlank()) {
             return AppResult.Failure(AppError.Validation("Ingresa la direcci\u00F3n de entrega."))
         }
@@ -50,6 +58,7 @@ class CrearPedidoLocalUseCase(
                 telefonoEntrega = null,
                 direccionEntrega = direccionEntrega.trim(),
                 referenciaEntrega = referenciaEntrega.trim(),
+                ubicacionEntrega = ubicacionEntrega,
                 metodoPago = metodoPagoNormalizado,
                 observaciones = "Pedido registrado desde la app",
                 observacionCliente = observacionCliente.trim(),

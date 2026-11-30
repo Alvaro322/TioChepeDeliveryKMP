@@ -25,6 +25,7 @@ import com.tiochepe.delivery.domain.model.MetodoPagoPedido
 import com.tiochepe.delivery.domain.model.PaginaPedidos
 import com.tiochepe.delivery.domain.model.Pedido
 import com.tiochepe.delivery.domain.model.RolUsuario
+import com.tiochepe.delivery.domain.model.UbicacionEntrega
 import com.tiochepe.delivery.domain.repository.OrderRepository
 import com.tiochepe.delivery.domain.usecase.GenerarResumenItemsUseCase
 import com.tiochepe.delivery.domain.usecase.ValidarTransicionEstadoUseCase
@@ -129,7 +130,8 @@ class AndroidFirestoreOrderRepository(
                 val datosEntrega = DatosEntrega(
                     telefono = clientProfile.telefono,
                     direccion = order.direccionEntrega.orEmpty().trim(),
-                    referencia = order.referenciaEntrega.orEmpty().trim()
+                    referencia = order.referenciaEntrega.orEmpty().trim(),
+                    ubicacion = order.ubicacionEntrega
                 )
 
                 val batch = firestore.batch()
@@ -169,6 +171,7 @@ class AndroidFirestoreOrderRepository(
                         telefonoEntrega = datosEntrega.telefono,
                         direccionEntrega = datosEntrega.direccion,
                         referenciaEntrega = datosEntrega.referencia,
+                        ubicacionEntrega = datosEntrega.ubicacion,
                         estado = EstadoPedido.RECIBIDO,
                         metodoPago = metodoPago,
                         observacionCliente = order.observacionCliente.trim(),
@@ -464,7 +467,8 @@ class AndroidFirestoreOrderRepository(
             DatosEntrega(
                 telefono = snapshot.getString(FIELD_CLIENTE_TELEFONO).orEmpty(),
                 direccion = snapshot.getString(FIELD_DIRECCION).orEmpty(),
-                referencia = snapshot.getString(FIELD_REFERENCIA).orEmpty()
+                referencia = snapshot.getString(FIELD_REFERENCIA).orEmpty(),
+                ubicacion = leerUbicacion(snapshot)
             )
         }
     } catch (denied: FirebaseFirestoreException) {
@@ -474,11 +478,23 @@ class AndroidFirestoreOrderRepository(
     private fun entregaReference(orderReference: DocumentReference): DocumentReference =
         orderReference.collection(PRIVATE_COLLECTION).document(DELIVERY_DOCUMENT)
 
-    private fun DatosEntrega.toFirestoreData(): Map<String, Any> = mapOf(
-        FIELD_CLIENTE_TELEFONO to telefono,
-        FIELD_DIRECCION to direccion,
-        FIELD_REFERENCIA to referencia
-    )
+    /** M11A: lat/lng solo se escriben si el cliente marco el punto (las reglas aceptan ambos o ninguno). */
+    private fun DatosEntrega.toFirestoreData(): Map<String, Any> = buildMap {
+        put(FIELD_CLIENTE_TELEFONO, telefono)
+        put(FIELD_DIRECCION, direccion)
+        put(FIELD_REFERENCIA, referencia)
+        ubicacion?.let { punto ->
+            put(FIELD_LAT, punto.lat)
+            put(FIELD_LNG, punto.lng)
+        }
+    }
+
+    /** getDouble convierte tambien enteros guardados como number; si falta uno, no hay ubicacion. */
+    private fun leerUbicacion(snapshot: DocumentSnapshot): UbicacionEntrega? {
+        val lat = snapshot.getDouble(FIELD_LAT) ?: return null
+        val lng = snapshot.getDouble(FIELD_LNG) ?: return null
+        return UbicacionEntrega(lat, lng)
+    }
 
     private fun sortByNewest(documents: List<DocumentSnapshot>): List<DocumentSnapshot> = documents.sortedWith(
         compareByDescending<DocumentSnapshot> { document ->
@@ -649,6 +665,8 @@ class AndroidFirestoreOrderRepository(
         const val FIELD_CLIENTE_TELEFONO = "clienteTelefono"
         const val FIELD_DIRECCION = "direccion"
         const val FIELD_REFERENCIA = "referencia"
+        const val FIELD_LAT = "lat"
+        const val FIELD_LNG = "lng"
         const val FIELD_ESTADO = "estado"
         const val FIELD_TOTAL_CENTIMOS = "totalCentimos"
         const val FIELD_DELIVERY_CENTIMOS = "deliveryCentimos"

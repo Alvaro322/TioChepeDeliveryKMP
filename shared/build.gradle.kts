@@ -46,6 +46,11 @@ kotlin {
             implementation(project.dependencies.platform(libs.firebase.bom))
             implementation(libs.firebase.auth)
             implementation(libs.firebase.firestore)
+            // M11A: mapa OpenStreetMap (sin Google Maps SDK) y ubicacion del telefono.
+            implementation(libs.osmdroid.android)
+            implementation(libs.play.services.location)
+            // Permiso de ubicacion en tiempo de ejecucion desde Compose.
+            implementation(libs.androidx.activity.compose)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

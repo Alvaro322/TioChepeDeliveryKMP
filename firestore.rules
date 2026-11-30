@@ -100,11 +100,24 @@ service cloud.firestore {
         request.resource.data.direccion.size() <= 300 &&
         request.resource.data.referencia is string &&
         request.resource.data.referencia.size() <= 300 &&
+        validDeliveryLocation(request.resource.data) &&
         request.resource.data.keys().hasOnly([
           "clienteTelefono",
           "direccion",
-          "referencia"
+          "referencia",
+          "lat",
+          "lng"
         ]);
+    }
+
+    // M11A: punto de entrega opcional. Vienen lat y lng juntos (number) o ninguno.
+    // lat entre -90 y 90, lng entre -180 y 180.
+    function validDeliveryLocation(data) {
+      return (!("lat" in data) && !("lng" in data)) || (
+        data.lat is number && data.lng is number &&
+        data.lat >= -90 && data.lat <= 90 &&
+        data.lng >= -180 && data.lng <= 180
+      );
     }
 
     function validTransition(fromStatus, toStatus) {

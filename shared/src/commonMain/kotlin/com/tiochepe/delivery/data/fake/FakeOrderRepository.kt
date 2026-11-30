@@ -17,6 +17,7 @@ import com.tiochepe.delivery.domain.model.RolUsuario
 import com.tiochepe.delivery.domain.repository.OrderRepository
 import com.tiochepe.delivery.domain.usecase.GenerarResumenItemsUseCase
 import com.tiochepe.delivery.domain.usecase.ValidarTransicionEstadoUseCase
+import com.tiochepe.delivery.domain.usecase.ValidarUbicacionUseCase
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,6 +69,11 @@ class FakeOrderRepository(
         if (!MetodoPagoPedido.esValido(order.metodoPago)) {
             return AppResult.Failure(AppError.Validation("Selecciona un metodo de pago valido."))
         }
+        // M11A: como validDeliveryCreate en firestore.rules (lat -90..90, lng -180..180).
+        val ubicacion = order.ubicacionEntrega
+        if (ubicacion != null && !ValidarUbicacionUseCase().esValida(ubicacion)) {
+            return AppResult.Failure(AppError.Validation("La ubicacion de entrega no es valida."))
+        }
 
         val solicitudId = order.solicitudId
         if (solicitudId != null && !solicitudIds.add(solicitudId)) {
@@ -97,7 +103,9 @@ class FakeOrderRepository(
         entregas[created.id] = DatosEntrega(
             telefono = order.telefonoEntrega.orEmpty(),
             direccion = order.direccionEntrega.orEmpty().trim(),
-            referencia = order.referenciaEntrega.orEmpty().trim()
+            referencia = order.referenciaEntrega.orEmpty().trim(),
+            // M11A: lat/lng opcionales; el fake rechaza fuera de rango como firestore.rules.
+            ubicacion = order.ubicacionEntrega
         )
         orders.value = orders.value + created.sinDatosEntrega()
         history[created.id] = listOf(initialHistory)

@@ -7,7 +7,9 @@ package com.tiochepe.delivery.domain.model
 data class DatosEntrega(
     val telefono: String,
     val direccion: String,
-    val referencia: String
+    val referencia: String,
+    /** M11A: punto marcado en el mapa (lat/lng en el mismo documento). Null si el cliente no lo marco. */
+    val ubicacion: UbicacionEntrega? = null
 )
 
 /**
@@ -35,13 +37,15 @@ object AccesoDatosEntrega {
 fun Pedido.conDatosEntrega(datos: DatosEntrega): Pedido = copy(
     telefonoEntrega = datos.telefono,
     direccionEntrega = datos.direccion,
-    referenciaEntrega = datos.referencia
+    referenciaEntrega = datos.referencia,
+    ubicacionEntrega = datos.ubicacion
 )
 
 fun Pedido.sinDatosEntrega(): Pedido = copy(
     telefonoEntrega = null,
     direccionEntrega = null,
-    referenciaEntrega = null
+    referenciaEntrega = null,
+    ubicacionEntrega = null
 )
 
 /**

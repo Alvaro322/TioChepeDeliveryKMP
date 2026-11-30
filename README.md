@@ -46,7 +46,7 @@ Colecciones usadas:
 - `pedidos`
 - `pedidos/{pedidoId}/items`
 - `pedidos/{pedidoId}/historialEstados`
-- `pedidos/{pedidoId}/privado/entrega` (M5, telefono, direccion y referencia del cliente)
+- `pedidos/{pedidoId}/privado/entrega` (M5, telefono, direccion y referencia del cliente; M11A, `lat`/`lng` opcionales)
 
 Los precios y totales se guardan en centimos (`Long`). El detalle de campos esta en `FIRESTORE_ESTRUCTURA.md`.
 
@@ -81,9 +81,10 @@ El archivo `firestore.rules` esta en la raiz del proyecto y `firebase.json` apun
 - Reportes de ventas por fecha con exportacion CSV.
 - Lista de pedidos del admin paginada ("Cargar mas").
 - Datos de entrega del cliente separados en `privado/entrega`.
+- Punto de entrega en mapa OpenStreetMap y "Como llegar" para el repartidor (M11A).
 - Avisos in-app al actualizar y detectar cambios.
 
-## Novedades M1 a M9
+## Novedades M1 a M11A
 
 - M1 - Bandejas con actualizacion automatica: Recepcion, Cocina, Repartidor y "Mis pedidos" escuchan Firestore con listeners mientras la pantalla esta abierta.
 - M2 - CRUD de productos: el admin crea, edita, elimina y marca disponibilidad; el precio se escribe en soles y se guarda en centimos (minimo S/ 1.00). Las reglas solo permiten escribir a `admin`.
@@ -92,6 +93,7 @@ El archivo `firestore.rules` esta en la raiz del proyecto y `firebase.json` apun
 - M5 - Privacidad de entrega: telefono, direccion y referencia pasan a `pedidos/{id}/privado/entrega`; cocina no los lee y el repartidor los ve solo despues de tomar el pedido.
 - M7 - Perfil y direcciones: "Mi perfil" para editar nombre y celular, direcciones guardadas en `usuarios/{uid}/direcciones` y pantalla "Completa tu perfil" cuando el registro se interrumpio.
 - M9 - Refactor: `App.kt` dividido en ensamblaje, efectos y navegacion; bandejas de Recepcion, Cocina y Repartidor comparten `BandejaPedidosStateHolder`; conversion de centimos unificada en `FirestoreCentimos.kt`.
+- M11A - Ubicacion de entrega: el cliente marca el punto en un mapa OpenStreetMap (osmdroid) o usa su ubicacion actual (permiso en tiempo de ejecucion; si lo niega, basta la direccion escrita). `lat`/`lng` se guardan en `privado/entrega` y las reglas validan el rango. El repartidor, con el pedido `en_camino`, ve el pin del cliente y su posicion, y "Como llegar" abre la app de mapas. Atribucion "© OpenStreetMap contributors" en el mapa.
 
 ## Funcionalidades parciales o futuras
 

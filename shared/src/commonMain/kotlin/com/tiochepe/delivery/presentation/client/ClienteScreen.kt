@@ -42,6 +42,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tiochepe.delivery.domain.model.MetodoPagoPedido
 import com.tiochepe.delivery.presentation.common.CarritoItemUi
+import com.tiochepe.delivery.presentation.common.MapaEntrega
+import com.tiochepe.delivery.presentation.common.rememberProveedorUbicacion
 import com.tiochepe.delivery.presentation.common.ProductoUi
 import com.tiochepe.delivery.presentation.screen.BoundedLazyList
 import com.tiochepe.delivery.presentation.screen.EmptyStateView
@@ -524,6 +526,7 @@ private fun CartSection(
             label = { Text("Referencia opcional") },
             shape = RoundedCornerShape(8.dp)
         )
+        UbicacionEntregaPicker(state = state, onEvent = onEvent)
         SectionTitle(title = "M\u00E9todo de pago", subtitle = "Selecciona c\u00F3mo pagar\u00E1s al recibir el pedido.")
         SectionTabs(
             options = MetodoPagoPedido.opciones.map { option -> option to MetodoPagoPedido.etiqueta(option) },
@@ -544,6 +547,69 @@ private fun CartSection(
             enabled = state.cartItems.isNotEmpty() && !state.isBusy && !state.isConfirming,
             onClick = { onEvent(ClienteScreenEvent.ConfirmOrder) },
             modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+/**
+ * M11A: punto de entrega opcional. "Usar mi ubicacion actual" pide el permiso en tiempo de
+ * ejecucion; si lo niega, el pedido se registra igual con la direccion escrita.
+ */
+@Composable
+private fun UbicacionEntregaPicker(
+    state: ClienteScreenState,
+    onEvent: (ClienteScreenEvent) -> Unit
+) {
+    val proveedor = rememberProveedorUbicacion()
+    Text("Punto de entrega (opcional)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+    if (!proveedor.disponible) {
+        Text(
+            "El mapa por ahora solo está disponible en Android. Usa la dirección escrita.",
+            color = TioChepePalette.MutedText
+        )
+        return
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        SecondaryButton(
+            text = if (state.buscandoUbicacion) "Buscando..." else "Usar mi ubicación actual",
+            enabled = !state.isBusy && !state.buscandoUbicacion,
+            onClick = {
+                onEvent(ClienteScreenEvent.UbicacionActualSolicitada)
+                proveedor.solicitarUbicacionActual { resultado ->
+                    onEvent(ClienteScreenEvent.UbicacionActualRecibida(resultado))
+                }
+            },
+            modifier = Modifier.weight(1f)
+        )
+        if (state.mapaVisible) {
+            SecondaryButton(
+                text = "Quitar",
+                enabled = !state.isBusy,
+                onClick = { onEvent(ClienteScreenEvent.QuitarUbicacion) }
+            )
+        } else {
+            SecondaryButton(
+                text = "Marcar en el mapa",
+                enabled = !state.isBusy,
+                onClick = { onEvent(ClienteScreenEvent.MostrarMapaEntrega) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+    if (state.mapaVisible) {
+        Text(
+            if (state.ubicacionEntrega == null) {
+                "Toca el mapa para marcar dónde entregar."
+            } else {
+                "Arrastra el pin o toca otro punto para corregirlo."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = TioChepePalette.MutedText
+        )
+        MapaEntrega(
+            destino = state.ubicacionEntrega,
+            modifier = Modifier.fillMaxWidth().height(240.dp).clip(RoundedCornerShape(8.dp)),
+            onMoverPin = if (state.isBusy) null else { punto -> onEvent(ClienteScreenEvent.MarcarUbicacion(punto)) }
         )
     }
 }

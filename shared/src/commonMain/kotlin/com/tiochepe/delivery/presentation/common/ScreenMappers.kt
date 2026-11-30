@@ -55,7 +55,8 @@ fun Pedido.toUi(
     },
     historialTextos = historial.ifEmpty { ultimoCambio?.let { listOf(it) }.orEmpty() }.map { it.toHistoryText() },
     resumenProductos = resumenItems?.takeIf { it.isNotBlank() },
-    cantidadItems = cantidadItems
+    cantidadItems = cantidadItems,
+    ubicacionEntrega = if (showDeliveryData) ubicacionEntrega else null
 )
 
 fun ResumenAdministrador.toUi(): AdministradorResumenUi = AdministradorResumenUi(

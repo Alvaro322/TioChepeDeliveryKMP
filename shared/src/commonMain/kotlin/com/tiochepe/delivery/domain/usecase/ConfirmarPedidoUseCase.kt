@@ -5,6 +5,7 @@ import com.tiochepe.delivery.core.AppError
 import com.tiochepe.delivery.domain.model.ItemCarrito
 import com.tiochepe.delivery.domain.model.MetodoPagoPedido
 import com.tiochepe.delivery.domain.model.Pedido
+import com.tiochepe.delivery.domain.model.UbicacionEntrega
 import com.tiochepe.delivery.domain.repository.OrderRepository
 import com.tiochepe.delivery.domain.repository.ProductRepository
 
@@ -21,7 +22,8 @@ class ConfirmarPedidoUseCase(
         direccionEntrega: String = "Direcci\u00F3n pendiente",
         referenciaEntrega: String = "Sin referencia",
         metodoPago: String = MetodoPagoPedido.EFECTIVO,
-        observacionCliente: String = ""
+        observacionCliente: String = "",
+        ubicacionEntrega: UbicacionEntrega? = null
     ): AppResult<Pedido> {
         val validatedCart = when (val result = validateCartAgainstOfficialProducts(carrito)) {
             is AppResult.Failure -> return result
@@ -35,7 +37,8 @@ class ConfirmarPedidoUseCase(
                 direccionEntrega = direccionEntrega,
                 referenciaEntrega = referenciaEntrega,
                 metodoPago = metodoPago,
-                observacionCliente = observacionCliente
+                observacionCliente = observacionCliente,
+                ubicacionEntrega = ubicacionEntrega
             )
         ) {
             is AppResult.Failure -> draft

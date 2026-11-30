@@ -11,7 +11,7 @@
 ## Permisos Android
 
 - [ ] AndroidManifest no solicita camara.
-- [ ] AndroidManifest no solicita GPS.
+- [ ] AndroidManifest solicita ubicacion (ACCESS_FINE_LOCATION y ACCESS_COARSE_LOCATION) solo para el punto de entrega (M11A); se pide en tiempo de ejecucion y si se niega el pedido sigue con la direccion escrita.
 - [ ] AndroidManifest no solicita contactos.
 - [ ] AndroidManifest no solicita microfono.
 - [ ] AndroidManifest no solicita sensores.

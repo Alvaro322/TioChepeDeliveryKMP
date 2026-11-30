@@ -1,6 +1,7 @@
 package com.tiochepe.delivery.presentation.common
 
 import com.tiochepe.delivery.domain.model.EstadoPedido
+import com.tiochepe.delivery.domain.model.UbicacionEntrega
 
 data class ProductoUi(
     val id: String,
@@ -40,7 +41,9 @@ data class PedidoUi(
     val historialTextos: List<String>,
     /** Resumen guardado en el pedido ("2x Pollo 1/4, 1x Gaseosa"); null en pedidos antiguos. */
     val resumenProductos: String? = null,
-    val cantidadItems: Int? = null
+    val cantidadItems: Int? = null,
+    /** M11A: punto de entrega; solo si el rol puede ver los datos de entrega. */
+    val ubicacionEntrega: UbicacionEntrega? = null
 )
 
 data class EstadoCantidadUi(

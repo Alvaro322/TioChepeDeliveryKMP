@@ -2,7 +2,10 @@ package com.tiochepe.delivery.presentation.detalle
 
 import com.tiochepe.delivery.core.AppError
 import com.tiochepe.delivery.core.AppResult
+import com.tiochepe.delivery.domain.model.EstadoPedido
+import com.tiochepe.delivery.domain.model.Pedido
 import com.tiochepe.delivery.domain.model.RolUsuario
+import com.tiochepe.delivery.domain.usecase.GenerarEnlaceRutaUseCase
 import com.tiochepe.delivery.domain.usecase.ObtenerDetallePedidoUseCase
 import com.tiochepe.delivery.presentation.UiState
 import com.tiochepe.delivery.presentation.common.canRetryRead
@@ -23,7 +26,8 @@ import kotlinx.coroutines.launch
  */
 class DetallePedidoStateHolder(
     private val obtenerDetallePedido: ObtenerDetallePedidoUseCase,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
+    private val generarEnlaceRuta: GenerarEnlaceRutaUseCase = GenerarEnlaceRutaUseCase()
 ) {
     private val _state = MutableStateFlow(DetallePedidoState())
     val state: StateFlow<DetallePedidoState> = _state.asStateFlow()
@@ -64,10 +68,23 @@ class DetallePedidoStateHolder(
                 is AppResult.Failure -> UiState.Error(result.error, result.error.canRetryRead())
                 is AppResult.Success -> UiState.Success(result.data.toUiForRole(rol))
             }
+            val mapa = (result as? AppResult.Success)?.data?.let { pedido -> mapaParaRepartidor(pedido, rol) }
             _state.update { current ->
                 // Si el usuario cerro o abrio otro pedido mientras cargaba, se descarta.
-                if (current.pedidoId == pedidoId) current.copy(detalleState = nuevoEstado) else current
+                if (current.pedidoId == pedidoId) {
+                    current.copy(detalleState = nuevoEstado, mapaRepartidor = mapa)
+                } else {
+                    current
+                }
             }
         }
+    }
+
+    /** M11A: el mapa con "Como llegar" solo se muestra al repartidor cuando el pedido esta en camino. */
+    private fun mapaParaRepartidor(pedido: Pedido, rol: RolUsuario): MapaRepartidorUi? {
+        if (rol != RolUsuario.REPARTIDOR || pedido.estado != EstadoPedido.EN_CAMINO) return null
+        val destino = pedido.ubicacionEntrega ?: return null
+        val enlace = generarEnlaceRuta(destino) ?: return null
+        return MapaRepartidorUi(destino = destino, enlaceRuta = enlace)
     }
 }
