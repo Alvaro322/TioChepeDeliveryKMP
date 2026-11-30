@@ -47,6 +47,7 @@ Colecciones usadas:
 - `pedidos/{pedidoId}/items`
 - `pedidos/{pedidoId}/historialEstados`
 - `pedidos/{pedidoId}/privado/entrega` (M5, telefono, direccion y referencia del cliente; M11A, `lat`/`lng` opcionales)
+- `seguimiento/{pedidoId}` (M11B, ultima posicion del repartidor mientras el pedido esta `en_camino`)
 
 Los precios y totales se guardan en centimos (`Long`). El detalle de campos esta en `FIRESTORE_ESTRUCTURA.md`.
 
@@ -58,6 +59,7 @@ Los precios y totales se guardan en centimos (`Long`). El detalle de campos esta
 - `pedidos`: cliente lee los suyos; recepcion los `recibido`; cocina los `confirmado` y `en_preparacion`; repartidor los `listo_entrega` y los `en_camino` asignados a el; admin todos. El cliente crea el pedido con totales y `resumenItems` validados; cada rol solo aplica sus transiciones de estado; no se borran.
 - `pedidos/{id}/items` e `historialEstados`: misma lectura que el pedido; no se editan ni se borran.
 - `pedidos/{id}/privado/entrega`: cliente dueno, recepcion mientras esta `recibido`, repartidor asignado y admin; cocina nunca. Se crea con el pedido y no se modifica.
+- `seguimiento/{pedidoId}` (M11B): escribe solo el repartidor asignado (`repartidorId == auth.uid`) con el pedido `en_camino`, con campos `lat`, `lng`, `precision`, `fechaActualizacion` (hora del servidor) y `finalizado` validados con `hasOnly`; leen solo el cliente dueno y el admin; no se borra.
 
 El archivo `firestore.rules` esta en la raiz del proyecto y `firebase.json` apunta a ese archivo para publicacion manual futura. Las reglas no se publican automaticamente desde este repositorio.
 
@@ -82,9 +84,10 @@ El archivo `firestore.rules` esta en la raiz del proyecto y `firebase.json` apun
 - Lista de pedidos del admin paginada ("Cargar mas").
 - Datos de entrega del cliente separados en `privado/entrega`.
 - Punto de entrega en mapa OpenStreetMap y "Como llegar" para el repartidor (M11A).
+- Seguimiento en vivo del repartidor para el cliente con "Ver en el mapa" (M11B).
 - Avisos in-app al actualizar y detectar cambios.
 
-## Novedades M1 a M11A
+## Novedades M1 a M11B
 
 - M1 - Bandejas con actualizacion automatica: Recepcion, Cocina, Repartidor y "Mis pedidos" escuchan Firestore con listeners mientras la pantalla esta abierta.
 - M2 - CRUD de productos: el admin crea, edita, elimina y marca disponibilidad; el precio se escribe en soles y se guarda en centimos (minimo S/ 1.00). Las reglas solo permiten escribir a `admin`.
@@ -94,6 +97,7 @@ El archivo `firestore.rules` esta en la raiz del proyecto y `firebase.json` apun
 - M7 - Perfil y direcciones: "Mi perfil" para editar nombre y celular, direcciones guardadas en `usuarios/{uid}/direcciones` y pantalla "Completa tu perfil" cuando el registro se interrumpio.
 - M9 - Refactor: `App.kt` dividido en ensamblaje, efectos y navegacion; bandejas de Recepcion, Cocina y Repartidor comparten `BandejaPedidosStateHolder`; conversion de centimos unificada en `FirestoreCentimos.kt`.
 - M11A - Ubicacion de entrega: el cliente marca el punto en un mapa OpenStreetMap (osmdroid) o usa su ubicacion actual (permiso en tiempo de ejecucion; si lo niega, basta la direccion escrita). `lat`/`lng` se guardan en `privado/entrega` y las reglas validan el rango. El repartidor, con el pedido `en_camino`, ve el pin del cliente y su posicion, y "Como llegar" abre la app de mapas. Atribucion "© OpenStreetMap contributors" en el mapa.
+- M11B - Seguimiento en vivo: mientras un pedido esta `en_camino`, la app del repartidor envia su ubicacion a `seguimiento/{pedidoId}` cada 10 s o al moverse 30 m, con un servicio en primer plano y la notificacion visible "Compartiendo ubicacion del reparto". La ubicacion solo se comparte durante el reparto: al marcar `entregado` o al cerrar sesion se deja de enviar y el seguimiento queda `finalizado`. No se pide ubicacion en segundo plano (`ACCESS_BACKGROUND_LOCATION`). El cliente, en "Mis pedidos", toca "Ver en el mapa" y ve su pin y el del repartidor moviendose (listener Firestore), la distancia en linea recta y "Actualizado hace X s"; si la ultima posicion tiene mas de 2 minutos muestra "Ubicacion no disponible por el momento".
 
 ## Funcionalidades parciales o futuras
 

@@ -22,10 +22,12 @@ import com.tiochepe.delivery.domain.usecase.ConsultarResumenAdministradorUseCase
 import com.tiochepe.delivery.domain.usecase.EliminarDireccionUseCase
 import com.tiochepe.delivery.domain.usecase.EliminarProductoUseCase
 import com.tiochepe.delivery.domain.usecase.EnviarRecuperacionContrasenaUseCase
+import com.tiochepe.delivery.domain.usecase.FinalizarSeguimientoUseCase
 import com.tiochepe.delivery.domain.usecase.GuardarDireccionUseCase
 import com.tiochepe.delivery.domain.usecase.GuardarProductoUseCase
 import com.tiochepe.delivery.domain.usecase.IniciarSesionUseCase
 import com.tiochepe.delivery.domain.usecase.ObtenerDetallePedidoUseCase
+import com.tiochepe.delivery.domain.usecase.ObservarSeguimientoUseCase
 import com.tiochepe.delivery.domain.usecase.ObtenerPerfilActualUseCase
 import com.tiochepe.delivery.domain.usecase.RegistrarClienteUseCase
 import com.tiochepe.delivery.domain.usecase.RestaurarSesionUseCase
@@ -41,6 +43,7 @@ import com.tiochepe.delivery.presentation.perfil.PerfilStateHolder
 import com.tiochepe.delivery.presentation.recepcion.RecepcionStateHolder
 import com.tiochepe.delivery.presentation.register.RegisterStateHolder
 import com.tiochepe.delivery.presentation.repartidor.RepartidorStateHolder
+import com.tiochepe.delivery.presentation.seguimiento.SeguimientoClienteStateHolder
 import kotlinx.coroutines.CoroutineScope
 
 /** M9: todos los StateHolders de la app, ya ensamblados con sus casos de uso. */
@@ -56,11 +59,13 @@ internal class AppStateHolders(
     val repartidor: RepartidorStateHolder,
     val administrador: AdministradorStateHolder,
     val reportes: ReportesAdminStateHolder,
-    val detallePedido: DetallePedidoStateHolder
+    val detallePedido: DetallePedidoStateHolder,
+    val seguimientoCliente: SeguimientoClienteStateHolder
 ) {
     /** Limpia los datos privados de cada modulo al cerrar sesion. */
     fun clearModuleStates() {
         detallePedido.clearPrivateState()
+        seguimientoCliente.clearPrivateState()
         cliente.clearPrivateState()
         perfil.clearPrivateState()
         recepcion.clearPrivateState()
@@ -89,13 +94,17 @@ internal fun crearAppStateHolders(appDependencies: AppDependencies, scope: Corou
     val consultarDirecciones = ConsultarDireccionesUseCase(authRepository, direccionRepository)
     val consultarPedidosPorRol = ConsultarPedidosPorRolUseCase(orderRepository)
     val cambiarEstadoPedido = CambiarEstadoPedidoUseCase(orderRepository)
+    // M11B: seguimiento en vivo del repartidor.
+    val seguimientoRepository = appDependencies.seguimientoRepository
+    val finalizarSeguimiento = FinalizarSeguimientoUseCase(seguimientoRepository)
+    val obtenerDetallePedido = ObtenerDetallePedidoUseCase(orderRepository)
 
     return AppStateHolders(
         login = LoginStateHolder(
             iniciarSesion = IniciarSesionUseCase(authRepository, userRepository),
             enviarRecuperacionContrasena = EnviarRecuperacionContrasenaUseCase(authRepository),
             restaurarSesion = RestaurarSesionUseCase(authRepository, obtenerPerfilActual),
-            cerrarSesion = CerrarSesionUseCase(authRepository),
+            cerrarSesion = CerrarSesionUseCase(authRepository, finalizarSeguimiento),
             scope = scope
         ),
         register = RegisterStateHolder(
@@ -136,7 +145,8 @@ internal fun crearAppStateHolders(appDependencies: AppDependencies, scope: Corou
         repartidor = RepartidorStateHolder(
             consultarPedidos = consultarPedidosPorRol,
             cambiarEstadoPedido = cambiarEstadoPedido,
-            scope = scope
+            scope = scope,
+            finalizarSeguimiento = finalizarSeguimiento
         ),
         administrador = AdministradorStateHolder(
             consultarResumen = ConsultarResumenAdministradorUseCase(productRepository, orderRepository),
@@ -152,7 +162,12 @@ internal fun crearAppStateHolders(appDependencies: AppDependencies, scope: Corou
             scope = scope
         ),
         detallePedido = DetallePedidoStateHolder(
-            obtenerDetallePedido = ObtenerDetallePedidoUseCase(orderRepository),
+            obtenerDetallePedido = obtenerDetallePedido,
+            scope = scope
+        ),
+        seguimientoCliente = SeguimientoClienteStateHolder(
+            obtenerDetallePedido = obtenerDetallePedido,
+            observarSeguimiento = ObservarSeguimientoUseCase(seguimientoRepository),
             scope = scope
         )
     )

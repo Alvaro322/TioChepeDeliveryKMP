@@ -6,6 +6,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- M11B: el repartidor comparte su ubicacion con el cliente solo mientras el pedido esta en_camino,
+         con un servicio en primer plano y notificacion visible. No se pide ACCESS_BACKGROUND_LOCATION. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="true"
@@ -23,6 +28,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- M11B: envio de la ubicacion del repartidor durante el reparto (no exportado). -->
+        <service
+            android:name="com.tiochepe.delivery.seguimiento.SeguimientoUbicacionService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
         <!-- Comparte el CSV de reportes del admin (cacheDir/reportes) sin exponer otros archivos. -->
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -2,6 +2,7 @@ package com.tiochepe.delivery.audit
 
 import java.io.File
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -21,7 +22,9 @@ class AndroidDeliveryAuditTest {
             "android.permission.CAMERA",
             "android.permission.READ_CONTACTS",
             "android.permission.RECORD_AUDIO",
-            "android.permission.POST_NOTIFICATIONS",
+            // M11B: POST_NOTIFICATIONS se permite (notificacion visible del seguimiento del reparto).
+            // La ubicacion en segundo plano sigue prohibida: solo se comparte con servicio en primer plano.
+            "android.permission.ACCESS_BACKGROUND_LOCATION",
             "android.permission.BODY_SENSORS",
             "android.permission.READ_EXTERNAL_STORAGE",
             "android.permission.WRITE_EXTERNAL_STORAGE",
@@ -43,8 +46,50 @@ class AndroidDeliveryAuditTest {
             .resolve("AndroidManifest.xml")
             .readText()
 
-        assertFalse(manifest.contains("<service"), "No se esperan servicios en segundo plano.")
+        // M11B: el unico servicio permitido es el seguimiento del reparto, en primer plano y no exportado.
+        assertEquals(1, Regex("<service").findAll(manifest).count(), "Solo se espera el servicio de seguimiento.")
+        val servicio = manifest.substringAfter("<service").substringBefore("/>")
+        assertTrue(servicio.contains("SeguimientoUbicacionService"))
+        assertTrue(servicio.contains("android:foregroundServiceType=\"location\""))
+        assertTrue(servicio.contains("android:exported=\"false\""))
+        assertTrue(manifest.contains("android.permission.FOREGROUND_SERVICE_LOCATION"))
         assertFalse(manifest.contains("<receiver"), "No se esperan receptores para automatizacion en segundo plano.")
+    }
+
+    @Test
+    fun seguimiento_en_vivo_m11b_solo_durante_el_reparto() {
+        val root = projectRoot()
+        val rules = root.resolve("firestore.rules").readText()
+        val escritura = rules.substringAfter("function canWriteTracking(order)").substringBefore("function validTrackingData")
+        assertTrue(escritura.contains("hasRole(\"repartidor\")"))
+        assertTrue(escritura.contains("order.estado == \"en_camino\""))
+        assertTrue(escritura.contains("order.get(\"repartidorId\", \"\") == request.auth.uid"))
+
+        val datos = rules.substringAfter("function validTrackingData(data)").substringBefore("function canReadTracking")
+        assertTrue(datos.contains("hasOnly(["))
+        assertTrue(datos.contains("data.fechaActualizacion == request.time"))
+        assertTrue(datos.contains("data.finalizado is bool"))
+
+        val lectura = rules.substringAfter("function canReadTracking(order)").substringBefore("function validTransition")
+        assertTrue(lectura.contains("role() == \"cliente\" && order.clienteId == request.auth.uid"))
+        assertTrue(lectura.contains("role() == \"admin\""))
+        assertFalse(lectura.contains("recepcion"))
+        assertFalse(lectura.contains("cocina"))
+
+        val match = rules.substringAfter("match /seguimiento/{pedidoId}").substringBefore("}")
+        assertTrue(match.contains("allow read: if canReadTracking(orderData(pedidoId))"))
+        assertTrue(match.contains("canWriteTracking(orderData(pedidoId))"))
+        assertTrue(match.contains("allow delete: if false"))
+
+        val servicio = root.resolve(
+            "shared/src/androidMain/kotlin/com/tiochepe/delivery/seguimiento/SeguimientoUbicacionService.kt"
+        ).readText()
+        assertTrue(servicio.contains("Compartiendo ubicación del reparto"))
+        assertTrue(servicio.contains("FOREGROUND_SERVICE_TYPE_LOCATION"))
+        assertFalse(servicio.contains("ACCESS_BACKGROUND_LOCATION"))
+
+        val docs = root.resolve("README.md").readText().lowercase()
+        assertTrue(docs.contains("solo se comparte durante el reparto"))
     }
 
     @Test

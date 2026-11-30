@@ -14,6 +14,8 @@ import com.tiochepe.delivery.presentation.client.ClienteScreen
 import com.tiochepe.delivery.presentation.cocina.CocinaScreen
 import com.tiochepe.delivery.presentation.detalle.DetallePedidoDialog
 import com.tiochepe.delivery.presentation.detalle.DetallePedidoEvent
+import com.tiochepe.delivery.presentation.seguimiento.SeguimientoClienteDialog
+import com.tiochepe.delivery.presentation.seguimiento.SeguimientoClienteEvent
 import com.tiochepe.delivery.presentation.login.LoginEvent
 import com.tiochepe.delivery.presentation.login.LoginScreen
 import com.tiochepe.delivery.presentation.login.LoginScreenState
@@ -104,6 +106,7 @@ private fun ModuloDeSesion(
     val administradorState by holders.administrador.state.collectAsState()
     val reportesState by holders.reportes.state.collectAsState()
     val detallePedidoState by holders.detallePedido.state.collectAsState()
+    val seguimientoClienteState by holders.seguimientoCliente.state.collectAsState()
 
     val sessionName = session.nombre
     val sessionRole = SessionRouter.roleLabel(session.rol)
@@ -122,6 +125,7 @@ private fun ModuloDeSesion(
                 sessionRole = sessionRole,
                 onSignOut = signOut,
                 perfilContent = { PerfilSection(state = perfilState, onEvent = holders.perfil::onEvent) },
+                onVerEnMapa = { pedidoId -> holders.seguimientoCliente.onEvent(SeguimientoClienteEvent.Abrir(pedidoId)) },
                 onEvent = holders.cliente::onEvent
             )
             DemoModule.RECEPCION -> RecepcionScreen(
@@ -165,4 +169,5 @@ private fun ModuloDeSesion(
         }
     }
     DetallePedidoDialog(state = detallePedidoState, onEvent = holders.detallePedido::onEvent)
+    SeguimientoClienteDialog(state = seguimientoClienteState, onEvent = holders.seguimientoCliente::onEvent)
 }

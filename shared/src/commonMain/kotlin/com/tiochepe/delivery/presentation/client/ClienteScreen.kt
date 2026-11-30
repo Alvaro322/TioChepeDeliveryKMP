@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tiochepe.delivery.domain.model.EstadoPedido
 import com.tiochepe.delivery.domain.model.MetodoPagoPedido
 import com.tiochepe.delivery.presentation.common.CarritoItemUi
 import com.tiochepe.delivery.presentation.common.MapaEntrega
@@ -67,6 +68,8 @@ fun ClienteScreen(
     onSignOut: (() -> Unit)? = null,
     /** M7: contenido de la pestana "Perfil" (lo provee App con PerfilStateHolder). */
     perfilContent: (@Composable () -> Unit)? = null,
+    /** M11B: "Ver en el mapa" de un pedido en camino (lo provee App con SeguimientoClienteStateHolder). */
+    onVerEnMapa: ((String) -> Unit)? = null,
     onEvent: (ClienteScreenEvent) -> Unit
 ) {
     ModuleLayout(
@@ -97,7 +100,7 @@ fun ClienteScreen(
         when (state.selectedSection) {
             ClienteSection.CATALOGO -> CatalogSection(state = state, sessionName = sessionName, onEvent = onEvent)
             ClienteSection.CARRITO -> CartSection(state = state, onEvent = onEvent)
-            ClienteSection.SEGUIMIENTO -> OrdersSection(state = state, onEvent = onEvent)
+            ClienteSection.SEGUIMIENTO -> OrdersSection(state = state, onVerEnMapa = onVerEnMapa, onEvent = onEvent)
             ClienteSection.PERFIL -> perfilContent?.invoke()
         }
     }
@@ -716,6 +719,7 @@ private fun SummaryLine(label: String, value: String) {
 @Composable
 private fun OrdersSection(
     state: ClienteScreenState,
+    onVerEnMapa: ((String) -> Unit)?,
     onEvent: (ClienteScreenEvent) -> Unit
 ) {
     SectionTitle(
@@ -728,7 +732,15 @@ private fun OrdersSection(
         onRetry = { onEvent(ClienteScreenEvent.RetryHistory) }
     ) { orders ->
         BoundedLazyList(items = orders) { order ->
-            PedidoCard(order = order)
+            PedidoCard(order = order) {
+                if (order.estado == EstadoPedido.EN_CAMINO && onVerEnMapa != null) {
+                    PrimaryButton(
+                        text = "Ver en el mapa",
+                        onClick = { onVerEnMapa(order.id) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
         }
     }
 }

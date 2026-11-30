@@ -113,6 +113,27 @@ Lectura (`firestore.rules`, `canReadDelivery`):
 La app lo lee en las listas de recepción y repartidor (con caché en memoria, porque no cambia) y
 en el detalle del pedido para cliente y admin. Si no existe (pedido antiguo) usa los campos viejos del pedido.
 
+## seguimiento/{pedidoId} (M11B)
+
+Ultima posicion del repartidor para un pedido en camino. El id del documento es el id del pedido.
+La ubicacion solo se comparte durante el reparto: el documento se escribe mientras el pedido esta
+`en_camino` y queda con `finalizado = true` al entregar o al cerrar sesion (no se borra).
+
+Campos (`validTrackingData`, `keys().hasOnly`):
+
+- `lat`: number entre -90 y 90
+- `lng`: number entre -180 y 180
+- `precision`: number en metros (0 a 10000)
+- `fechaActualizacion`: timestamp del servidor (`request.time`)
+- `finalizado`: bool
+
+Escritura (`canWriteTracking`): solo un repartidor activo con `repartidorId == auth.uid` y el pedido
+`en_camino`. La app envia cada 10 s o al moverse 30 m desde un servicio en primer plano.
+
+Lectura (`canReadTracking`): cliente dueño del pedido y admin. Recepcion, cocina y otros repartidores no.
+El cliente lo escucha con `addSnapshotListener` mientras tiene abierto "Ver en el mapa"; si la ultima
+posicion tiene mas de 2 minutos la app muestra "Ubicacion no disponible por el momento".
+
 ## pedidos/{pedidoId}/items
 
 Campos:

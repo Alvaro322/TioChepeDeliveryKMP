@@ -28,6 +28,10 @@ Desde M5 telefono, direccion y referencia del cliente estan en `pedidos/{id}/pri
 
 El cliente puede marcar el punto de entrega en un mapa OpenStreetMap (osmdroid) o con "Usar mi ubicacion actual" (FusedLocationProviderClient). Es opcional: si niega el permiso, el pedido se registra con la direccion escrita. El repartidor ve el mapa con el pin del cliente y su posicion cuando el pedido esta `en_camino`, y "Como llegar" abre la app de mapas del telefono. No se usa Google Maps SDK ni APIs de pago. En iOS solo se muestra un aviso. Los mosaicos de OpenStreetMap requieren internet y su politica de uso no permite uso intensivo; para produccion conviene un proveedor de mosaicos propio.
 
+## Seguimiento en vivo (M11B)
+
+La ubicacion del repartidor solo se comparte durante el reparto: mientras el pedido esta `en_camino`, con un servicio en primer plano y la notificacion visible "Compartiendo ubicacion del reparto". Al marcar `entregado` o cerrar sesion se deja de enviar y `seguimiento/{pedidoId}` queda `finalizado`. No se usa `ACCESS_BACKGROUND_LOCATION`: si el sistema cierra la app el servicio no se reinicia solo, y el cliente ve "Ubicacion no disponible por el momento" cuando la ultima posicion pasa de 2 minutos. "Actualizado hace X s" compara la hora del servidor con el reloj del telefono del cliente, asi que puede variar unos segundos. En iOS no se comparte ni se muestra el mapa.
+
 ## Trabajo futuro
 
 Quedaron fuera de esta entrega porque requieren el plan Blaze (pago por uso) de Firebase:

@@ -3,6 +3,8 @@ package com.tiochepe.delivery
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import com.tiochepe.delivery.domain.model.SessionState
 import com.tiochepe.delivery.presentation.admin.AdministradorScreenEffect
 import com.tiochepe.delivery.presentation.admin.AdministradorScreenEvent
@@ -18,6 +20,7 @@ import com.tiochepe.delivery.presentation.client.ClienteScreenEvent
 import com.tiochepe.delivery.presentation.cocina.CocinaScreenEffect
 import com.tiochepe.delivery.presentation.cocina.CocinaScreenEvent
 import com.tiochepe.delivery.presentation.common.CompartidorArchivos
+import com.tiochepe.delivery.presentation.common.rememberControladorSeguimiento
 import com.tiochepe.delivery.presentation.login.LoginEffect
 import com.tiochepe.delivery.presentation.login.LoginEvent
 import com.tiochepe.delivery.presentation.login.LoginScreenState
@@ -46,6 +49,14 @@ internal fun AppEfectos(
 ) {
     LaunchedEffect(holders.login) {
         holders.login.onEvent(LoginEvent.RestoreSession)
+    }
+
+    // M11B: el repartidor comparte su ubicacion solo mientras tiene pedidos en_camino.
+    // Al entregar o cerrar sesion el conjunto queda vacio y el servicio se detiene.
+    val controladorSeguimiento = rememberControladorSeguimiento()
+    val repartidorState by holders.repartidor.state.collectAsState()
+    LaunchedEffect(repartidorState.pedidosEnSeguimiento) {
+        controladorSeguimiento.actualizar(repartidorState.pedidosEnSeguimiento) { aviso -> message.value = aviso }
     }
 
     // M7: la clave es el uid (no toda la sesion) para que editar el perfil no recargue el modulo.

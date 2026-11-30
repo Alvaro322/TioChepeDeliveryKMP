@@ -20,6 +20,8 @@ Aplicación móvil multiplataforma para Android e iOS desarrollada con:
 4. No usar XML, Intent, setContentView ni findViewById.
    Excepciones aprobadas por el autor, solo en androidMain: Intent de compartir el CSV de reportes (M3)
    e Intent ACTION_VIEW de "Cómo llegar" del repartidor (M11A).
+   M11B: Intent para iniciar/detener SeguimientoUbicacionService (servicio en primer plano de
+   ubicación del repartidor, solo con el pedido en_camino) y abrir la app desde su notificación.
 5. Aplicar:
    Compose UI → StateHolder/ViewModel → UseCase → Repository → DataSource.
 6. Toda pantalla con datos debe manejar:

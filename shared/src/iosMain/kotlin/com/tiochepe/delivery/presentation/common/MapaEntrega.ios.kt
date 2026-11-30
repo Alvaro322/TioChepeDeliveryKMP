@@ -26,7 +26,8 @@ actual fun MapaEntrega(
     destino: UbicacionEntrega?,
     modifier: Modifier,
     miPosicion: UbicacionEntrega?,
-    onMoverPin: ((UbicacionEntrega) -> Unit)?
+    onMoverPin: ((UbicacionEntrega) -> Unit)?,
+    tituloMiPosicion: String
 ) {
     Box(modifier = modifier.padding(12.dp), contentAlignment = Alignment.Center) {
         Text("El mapa de entrega por ahora solo está disponible en Android.")

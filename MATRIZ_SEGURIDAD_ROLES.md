@@ -15,6 +15,8 @@
 | Marcar en camino | No | No | No | Sí, si está listo | No desde flujo actual |
 | Marcar entregado | No | No | No | Sí, si está en camino | No desde flujo actual |
 | Ver dashboard | No | No | No | No | Sí |
+| Compartir ubicación en vivo (M11B) | No | No | No | Sí, solo pedidos asignados en camino | No |
+| Ver ubicación del repartidor (M11B) | Solo pedido propio en camino | No | No | No (escribe la suya) | Sí |
 | Ver historial | Propio | Pedidos recibidos | Pedidos de cocina sin datos de entrega | Pedidos de reparto | Resumen o último cambio |
 
 ## Nota de autorización

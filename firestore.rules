@@ -120,6 +120,46 @@ service cloud.firestore {
       );
     }
 
+    // M11B: seguimiento en vivo. Escribe solo el repartidor asignado mientras el pedido esta en_camino.
+    // La ubicacion solo se comparte durante el reparto; al entregar se marca finalizado = true.
+    function canWriteTracking(order) {
+      return hasRole("repartidor") &&
+        order.estado == "en_camino" &&
+        order.get("repartidorId", "") == request.auth.uid;
+    }
+
+    function validTrackingData(data) {
+      return data.keys().hasOnly([
+          "lat",
+          "lng",
+          "precision",
+          "fechaActualizacion",
+          "finalizado"
+        ]) &&
+        data.keys().hasAll([
+          "lat",
+          "lng",
+          "precision",
+          "fechaActualizacion",
+          "finalizado"
+        ]) &&
+        data.lat is number && data.lng is number &&
+        data.lat >= -90 && data.lat <= 90 &&
+        data.lng >= -180 && data.lng <= 180 &&
+        data.precision is number &&
+        data.precision >= 0 && data.precision <= 10000 &&
+        data.fechaActualizacion == request.time &&
+        data.finalizado is bool;
+    }
+
+    // M11B: leen el cliente dueno del pedido y el admin. Nadie mas (ni recepcion, cocina u otros repartidores).
+    function canReadTracking(order) {
+      return isActive() && (
+        (role() == "cliente" && order.clienteId == request.auth.uid) ||
+        role() == "admin"
+      );
+    }
+
     function validTransition(fromStatus, toStatus) {
       return (fromStatus == "recibido" && toStatus in ["confirmado", "cancelado"]) ||
         (fromStatus == "confirmado" && toStatus == "en_preparacion") ||
@@ -424,6 +464,14 @@ service cloud.firestore {
           ]);
         allow update, delete: if false;
       }
+    }
+
+    // M11B: seguimiento/{pedidoId}. Sin borrado; el documento queda con finalizado = true.
+    match /seguimiento/{pedidoId} {
+      allow read: if canReadTracking(orderData(pedidoId));
+      allow create, update: if canWriteTracking(orderData(pedidoId)) &&
+        validTrackingData(request.resource.data);
+      allow delete: if false;
     }
   }
 }

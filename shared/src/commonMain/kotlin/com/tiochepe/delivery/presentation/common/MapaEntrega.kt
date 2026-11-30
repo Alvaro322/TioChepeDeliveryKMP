@@ -34,7 +34,8 @@ expect fun rememberProveedorUbicacion(): ProveedorUbicacion
 /**
  * M11A: mapa OpenStreetMap (osmdroid en Android) con atribucion "© OpenStreetMap contributors".
  * [destino] es el pin del cliente; si [onMoverPin] no es null el pin se puede mover tocando
- * o arrastrando. [miPosicion] dibuja un segundo pin (posicion del repartidor).
+ * o arrastrando. [miPosicion] dibuja un segundo pin (posicion del repartidor) con el titulo
+ * [tituloMiPosicion]. M11B: sin [destino] el mapa se centra en [miPosicion].
  * En iOS muestra un aviso.
  */
 @Composable
@@ -42,7 +43,8 @@ expect fun MapaEntrega(
     destino: UbicacionEntrega?,
     modifier: Modifier = Modifier,
     miPosicion: UbicacionEntrega? = null,
-    onMoverPin: ((UbicacionEntrega) -> Unit)? = null
+    onMoverPin: ((UbicacionEntrega) -> Unit)? = null,
+    tituloMiPosicion: String = "Tu posición"
 )
 
 /** Centro inicial del mapa cuando el cliente aun no marco nada: Pampas, Tayacaja, Huancavelica (sede de la polleria). */

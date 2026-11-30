@@ -140,7 +140,8 @@ actual fun MapaEntrega(
     destino: UbicacionEntrega?,
     modifier: Modifier,
     miPosicion: UbicacionEntrega?,
-    onMoverPin: ((UbicacionEntrega) -> Unit)?
+    onMoverPin: ((UbicacionEntrega) -> Unit)?,
+    tituloMiPosicion: String
 ) {
     val estado = remember { EstadoMapaOsm() }
     val moverPin by rememberUpdatedState(onMoverPin)
@@ -153,7 +154,9 @@ actual fun MapaEntrega(
                 configurarOsmdroid(context)
                 crearMapa(context, estado) { punto -> moverPin?.invoke(punto) }
             },
-            update = { mapa -> actualizarMapa(mapa, estado, destino, miPosicion, editable) { punto -> moverPin?.invoke(punto) } },
+            update = { mapa ->
+                actualizarMapa(mapa, estado, destino, miPosicion, tituloMiPosicion, editable) { punto -> moverPin?.invoke(punto) }
+            },
             onRelease = { mapa -> mapa.onDetach() }
         )
         // Atribucion obligatoria de los mosaicos de OpenStreetMap.
@@ -214,6 +217,7 @@ private fun actualizarMapa(
     estado: EstadoMapaOsm,
     destino: UbicacionEntrega?,
     miPosicion: UbicacionEntrega?,
+    tituloMiPosicion: String,
     editable: Boolean,
     alMover: (UbicacionEntrega) -> Unit
 ) {
@@ -240,11 +244,12 @@ private fun actualizarMapa(
     }
 
     val pinPropio = estado.pinPropio ?: Marker(mapa).also { marcador ->
-        marcador.title = "Tu posición"
+        marcador.title = tituloMiPosicion
         marcador.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
         marcador.icon = marcador.icon?.mutate()?.also { icono -> icono.setTint(0xFF1565C0.toInt()) }
         estado.pinPropio = marcador
     }
+    pinPropio.title = tituloMiPosicion
     if (miPosicion != null) {
         pinPropio.position = GeoPoint(miPosicion.lat, miPosicion.lng)
         if (!mapa.overlays.contains(pinPropio)) mapa.overlays.add(pinPropio)
@@ -252,9 +257,11 @@ private fun actualizarMapa(
         mapa.overlays.remove(pinPropio)
     }
 
-    if (destino != null && destino != estado.ultimoCentro) {
-        estado.ultimoCentro = destino
-        mapa.controller.animateTo(GeoPoint(destino.lat, destino.lng))
+    // M11B: sin punto de entrega se sigue al segundo pin (repartidor).
+    val centro = destino ?: miPosicion
+    if (centro != null && centro != estado.ultimoCentro) {
+        estado.ultimoCentro = centro
+        mapa.controller.animateTo(GeoPoint(centro.lat, centro.lng))
     }
     mapa.invalidate()
 }
