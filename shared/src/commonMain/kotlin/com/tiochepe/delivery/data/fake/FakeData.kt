@@ -26,8 +26,8 @@ object FakeData {
     /** M7: direcciones guardadas por uid (usuarios/{uid}/direcciones). */
     val direcciones: Map<String, List<Direccion>> = mapOf(
         "cliente-demo" to listOf(
-            Direccion("casa-demo", "Casa", "Av. Los Pinos 123, Huancayo", "Frente al parque"),
-            Direccion("trabajo-demo", "Trabajo", "Jr. Real 456, Huancayo", "Tercer piso")
+            Direccion("casa-demo", "Casa", "Jr. Bolognesi 123, Pampas, Tayacaja", "Frente al parque"),
+            Direccion("trabajo-demo", "Trabajo", "Av. Tayacaja 456, Pampas, Tayacaja", "Tercer piso")
         )
     )
 }

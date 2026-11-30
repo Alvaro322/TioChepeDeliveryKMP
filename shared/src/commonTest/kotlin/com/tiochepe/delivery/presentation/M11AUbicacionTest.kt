@@ -2,6 +2,7 @@ package com.tiochepe.delivery.presentation
 
 import com.tiochepe.delivery.core.AppError
 import com.tiochepe.delivery.core.AppResult
+import com.tiochepe.delivery.data.fake.FakeData
 import com.tiochepe.delivery.data.fake.FakeOrderRepository
 import com.tiochepe.delivery.data.fake.FakeProductRepository
 import com.tiochepe.delivery.domain.model.DetallePedido
@@ -23,7 +24,9 @@ import com.tiochepe.delivery.domain.usecase.ObtenerDetallePedidoUseCase
 import com.tiochepe.delivery.domain.usecase.ValidarUbicacionUseCase
 import com.tiochepe.delivery.presentation.client.ClienteScreenEvent
 import com.tiochepe.delivery.presentation.client.ClienteStateHolder
+import com.tiochepe.delivery.presentation.common.CENTRO_MAPA_POR_DEFECTO
 import com.tiochepe.delivery.presentation.common.ResultadoUbicacion
+import com.tiochepe.delivery.presentation.common.ZOOM_MAPA_CIUDAD
 import com.tiochepe.delivery.presentation.common.toUiForRole
 import com.tiochepe.delivery.presentation.detalle.DetallePedidoEvent
 import com.tiochepe.delivery.presentation.detalle.DetallePedidoStateHolder
@@ -43,17 +46,17 @@ import kotlin.test.assertTrue
 class M11AUbicacionTest {
     private val validar = ValidarUbicacionUseCase()
     private val enlace = GenerarEnlaceRutaUseCase()
-    private val huancayo = UbicacionEntrega(lat = -12.0686, lng = -75.2103)
+    private val pampas = UbicacionEntrega(lat = -12.3988, lng = -74.8702)
 
     // --- Validacion de coordenadas ---
 
     @Test
     fun coordenadas_en_rango_y_en_los_bordes_son_validas() {
-        assertTrue(validar.esValida(huancayo))
+        assertTrue(validar.esValida(pampas))
         assertTrue(validar.esValida(UbicacionEntrega(90.0, 180.0)))
         assertTrue(validar.esValida(UbicacionEntrega(-90.0, -180.0)))
         assertTrue(validar.esValida(UbicacionEntrega(0.0, 0.0)))
-        assertTrue(validar(huancayo) is AppResult.Success)
+        assertTrue(validar(pampas) is AppResult.Success)
     }
 
     @Test
@@ -78,13 +81,29 @@ class M11AUbicacionTest {
         assertFalse(validar.esValida(UbicacionEntrega(0.0, Double.NEGATIVE_INFINITY)))
     }
 
+    // --- Pampas, Tayacaja ---
+
+    @Test
+    fun mapa_arranca_en_pampas_tayacaja_con_zoom_de_ciudad() {
+        assertEquals(UbicacionEntrega(lat = -12.3988, lng = -74.8702), CENTRO_MAPA_POR_DEFECTO)
+        assertTrue(validar.esValida(CENTRO_MAPA_POR_DEFECTO))
+        assertTrue(ZOOM_MAPA_CIUDAD in 14.0..16.0)
+    }
+
+    @Test
+    fun direcciones_demo_son_de_pampas_tayacaja() {
+        val direcciones = FakeData.direcciones.values.flatten()
+        assertTrue(direcciones.isNotEmpty())
+        assertTrue(direcciones.all { it.direccion.endsWith("Pampas, Tayacaja") })
+    }
+
     // --- Enlace "Como llegar" ---
 
     @Test
     fun enlace_de_ruta_usa_destino_lat_lng_con_punto_decimal() {
         assertEquals(
-            "https://www.google.com/maps/dir/?api=1&destination=-12.068600,-75.210300",
-            enlace(huancayo)
+            "https://www.google.com/maps/dir/?api=1&destination=-12.398800,-74.870200",
+            enlace(pampas)
         )
     }
 
@@ -122,10 +141,10 @@ class M11AUbicacionTest {
     @Test
     fun fake_guarda_lat_lng_en_privado_entrega_y_no_en_el_pedido() = runTest {
         val repository = FakeOrderRepository(operationDelayMillis = 0L)
-        val creado = repository.createOrder(nuevoPedido(huancayo)) as AppResult.Success
+        val creado = repository.createOrder(nuevoPedido(pampas)) as AppResult.Success
 
         assertNull(repository.currentOrders().single().ubicacionEntrega)
-        assertEquals(huancayo, repository.datosEntregaGuardados(creado.data.id)?.ubicacion)
+        assertEquals(pampas, repository.datosEntregaGuardados(creado.data.id)?.ubicacion)
     }
 
     @Test
@@ -162,8 +181,8 @@ class M11AUbicacionTest {
 
         repository.changeStatus(id, EstadoPedido.EN_CAMINO)
         val asignado = repository.obtenerDetallePedido(id, RolUsuario.REPARTIDOR) as AppResult.Success
-        assertEquals(huancayo, asignado.data.ubicacionEntrega)
-        assertEquals(huancayo, asignado.data.toUiForRole(RolUsuario.REPARTIDOR).ubicacionEntrega)
+        assertEquals(pampas, asignado.data.ubicacionEntrega)
+        assertEquals(pampas, asignado.data.toUiForRole(RolUsuario.REPARTIDOR).ubicacionEntrega)
     }
 
     @Test
@@ -191,8 +210,8 @@ class M11AUbicacionTest {
         advanceUntilIdle()
 
         val mapa = assertNotNull(holder.state.value.mapaRepartidor)
-        assertEquals(huancayo, mapa.destino)
-        assertEquals("https://www.google.com/maps/dir/?api=1&destination=-12.068600,-75.210300", mapa.enlaceRuta)
+        assertEquals(pampas, mapa.destino)
+        assertEquals("https://www.google.com/maps/dir/?api=1&destination=-12.398800,-74.870200", mapa.enlaceRuta)
 
         holder.onEvent(DetallePedidoEvent.Cerrar)
         assertNull(holder.state.value.mapaRepartidor)
@@ -228,18 +247,18 @@ class M11AUbicacionTest {
         val cliente = clienteHolder(orders)
         cliente.onEvent(ClienteScreenEvent.AddProduct("pollo-cuarto"))
         advanceUntilIdle()
-        cliente.onEvent(ClienteScreenEvent.DeliveryAddressChanged("Jr. Real 456"))
+        cliente.onEvent(ClienteScreenEvent.DeliveryAddressChanged("Av. Tayacaja 456, Pampas"))
 
         cliente.onEvent(ClienteScreenEvent.MostrarMapaEntrega)
         assertTrue(cliente.state.value.mapaVisible)
-        cliente.onEvent(ClienteScreenEvent.MarcarUbicacion(huancayo))
-        assertEquals(huancayo, cliente.state.value.ubicacionEntrega)
+        cliente.onEvent(ClienteScreenEvent.MarcarUbicacion(pampas))
+        assertEquals(pampas, cliente.state.value.ubicacionEntrega)
 
         cliente.onEvent(ClienteScreenEvent.ConfirmOrder)
         advanceUntilIdle()
 
         val id = orders.currentOrders().single().id
-        assertEquals(huancayo, orders.datosEntregaGuardados(id)?.ubicacion)
+        assertEquals(pampas, orders.datosEntregaGuardados(id)?.ubicacion)
         assertNull(cliente.state.value.ubicacionEntrega)
         assertFalse(cliente.state.value.mapaVisible)
         cliente.clearPrivateState()
@@ -260,9 +279,9 @@ class M11AUbicacionTest {
         cliente.onEvent(ClienteScreenEvent.UbicacionActualSolicitada)
         assertTrue(cliente.state.value.buscandoUbicacion)
 
-        cliente.onEvent(ClienteScreenEvent.UbicacionActualRecibida(ResultadoUbicacion.Obtenida(huancayo)))
+        cliente.onEvent(ClienteScreenEvent.UbicacionActualRecibida(ResultadoUbicacion.Obtenida(pampas)))
         assertFalse(cliente.state.value.buscandoUbicacion)
-        assertEquals(huancayo, cliente.state.value.ubicacionEntrega)
+        assertEquals(pampas, cliente.state.value.ubicacionEntrega)
         assertTrue(cliente.state.value.mapaVisible)
 
         cliente.onEvent(ClienteScreenEvent.QuitarUbicacion)
@@ -276,7 +295,7 @@ class M11AUbicacionTest {
         val cliente = clienteHolder(orders)
         cliente.onEvent(ClienteScreenEvent.AddProduct("pollo-cuarto"))
         advanceUntilIdle()
-        cliente.onEvent(ClienteScreenEvent.DeliveryAddressChanged("Jr. Real 456"))
+        cliente.onEvent(ClienteScreenEvent.DeliveryAddressChanged("Av. Tayacaja 456, Pampas"))
 
         cliente.onEvent(ClienteScreenEvent.UbicacionActualSolicitada)
         cliente.onEvent(ClienteScreenEvent.UbicacionActualRecibida(ResultadoUbicacion.PermisoDenegado))
@@ -288,7 +307,7 @@ class M11AUbicacionTest {
         advanceUntilIdle()
 
         val privado = assertNotNull(orders.datosEntregaGuardados(orders.currentOrders().single().id))
-        assertEquals("Jr. Real 456", privado.direccion)
+        assertEquals("Av. Tayacaja 456, Pampas", privado.direccion)
         assertNull(privado.ubicacion)
         cliente.clearPrivateState()
     }
@@ -311,7 +330,7 @@ class M11AUbicacionTest {
     private suspend fun crearYAvanzar(
         repository: FakeOrderRepository,
         hasta: EstadoPedido,
-        ubicacion: UbicacionEntrega? = huancayo
+        ubicacion: UbicacionEntrega? = pampas
     ): String {
         val creado = repository.createOrder(nuevoPedido(ubicacion)) as AppResult.Success
         val id = creado.data.id

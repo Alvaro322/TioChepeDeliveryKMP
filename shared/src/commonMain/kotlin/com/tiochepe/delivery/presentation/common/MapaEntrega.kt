@@ -45,5 +45,8 @@ expect fun MapaEntrega(
     onMoverPin: ((UbicacionEntrega) -> Unit)? = null
 )
 
-/** Centro inicial del mapa cuando el cliente aun no marco nada (Plaza de Armas de Huancayo). */
-val CENTRO_MAPA_POR_DEFECTO = UbicacionEntrega(lat = -12.0686, lng = -75.2103)
+/** Centro inicial del mapa cuando el cliente aun no marco nada: Pampas, Tayacaja, Huancavelica (sede de la polleria). */
+val CENTRO_MAPA_POR_DEFECTO = UbicacionEntrega(lat = -12.3988, lng = -74.8702)
+
+/** Zoom inicial de osmdroid que muestra la ciudad de Pampas completa. */
+const val ZOOM_MAPA_CIUDAD = 15.0

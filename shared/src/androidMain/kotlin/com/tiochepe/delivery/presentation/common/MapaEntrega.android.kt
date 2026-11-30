@@ -188,7 +188,7 @@ private fun crearMapa(context: Context, estado: EstadoMapaOsm, alTocar: (Ubicaci
         setTileSource(TileSourceFactory.MAPNIK)
         setMultiTouchControls(true)
         zoomController.setVisibility(CustomZoomButtonsController.Visibility.SHOW_AND_FADEOUT)
-        controller.setZoom(16.0)
+        controller.setZoom(ZOOM_MAPA_CIUDAD)
         controller.setCenter(GeoPoint(CENTRO_MAPA_POR_DEFECTO.lat, CENTRO_MAPA_POR_DEFECTO.lng))
         // Dentro de una columna con scroll: el gesto sobre el mapa no debe desplazar la pantalla.
         setOnTouchListener { vista, evento ->

@@ -212,7 +212,7 @@ class M7PerfilTest {
         assertEquals(listOf("Casa", "Trabajo"), cliente.state.value.direccionesGuardadas.map { it.alias })
 
         cliente.onEvent(ClienteScreenEvent.SelectSavedAddress("trabajo-demo"))
-        assertEquals("Jr. Real 456, Huancayo", cliente.state.value.direccionEntrega)
+        assertEquals("Av. Tayacaja 456, Pampas, Tayacaja", cliente.state.value.direccionEntrega)
         assertEquals("Tercer piso", cliente.state.value.referenciaEntrega)
         assertEquals("trabajo-demo", cliente.state.value.direccionSeleccionadaId)
 
@@ -228,7 +228,7 @@ class M7PerfilTest {
 
         // M5: la direccion elegida se copia a pedidos/{id}/privado/entrega.
         val entrega = orders.datosEntregaGuardados(orders.currentOrders().first().id)
-        assertEquals("Av. Los Pinos 123, Huancayo", entrega?.direccion)
+        assertEquals("Jr. Bolognesi 123, Pampas, Tayacaja", entrega?.direccion)
         assertEquals("Frente al parque", entrega?.referencia)
         assertNull(cliente.state.value.direccionSeleccionadaId)
         cliente.clearPrivateState()
