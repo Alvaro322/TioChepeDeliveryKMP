@@ -36,7 +36,12 @@ class FakeOrderRepository(
     private val currentRepartidorName: String = "Repartidor Demo",
     /** Hora actual en milisegundos; las pruebas la fijan para tener fechaCreacion conocida. */
     private val reloj: () -> Long = ::ahoraMillis,
-    private val generarResumenItems: GenerarResumenItemsUseCase = GenerarResumenItemsUseCase()
+    private val generarResumenItems: GenerarResumenItemsUseCase = GenerarResumenItemsUseCase(),
+    /**
+     * Cierre final: uid del cliente con sesion (AppDependencies.fake() lo toma de FakeAuthRepository).
+     * Por defecto "cliente-demo", la cuenta cliente@demo.local de las pruebas.
+     */
+    private val clienteActualId: () -> String? = { CLIENTE_ID }
 ) : OrderRepository {
     private val orders = MutableStateFlow(initialOrders)
     private val readFailureMode = MutableStateFlow(initialReadFailureMode)
@@ -55,7 +60,7 @@ class FakeOrderRepository(
     private val entregas = mutableMapOf<String, DatosEntrega>()
 
     override fun observeMyOrders(): Flow<AppResult<List<Pedido>>> {
-        return observeFiltered(RolUsuario.CLIENTE) { it.clienteId == CLIENTE_ID }
+        return observeFiltered(RolUsuario.CLIENTE) { it.clienteId == clienteActual() }
     }
 
     override fun observeOrdersForRole(role: RolUsuario): Flow<AppResult<List<Pedido>>> {
@@ -75,6 +80,9 @@ class FakeOrderRepository(
             return AppResult.Failure(AppError.Validation("La ubicacion de entrega no es valida."))
         }
 
+        // Como validOrderCreate en firestore.rules: clienteId == request.auth.uid.
+        if (order.clienteId != clienteActual()) return AppResult.Failure(AppError.PermissionDenied)
+
         val solicitudId = order.solicitudId
         if (solicitudId != null && !solicitudIds.add(solicitudId)) {
             return AppResult.Failure(AppError.DuplicateOrder)
@@ -83,7 +91,7 @@ class FakeOrderRepository(
         val initialHistory = HistorialEstadoPedido(
             estadoAnterior = null,
             estadoNuevo = EstadoPedido.RECIBIDO,
-            usuarioId = CLIENTE_ID,
+            usuarioId = clienteActual(),
             usuarioNombre = CLIENTE_NAME,
             rolVisual = ROL_CLIENTE,
             observacion = "Pedido registrado por el cliente"
@@ -291,7 +299,7 @@ class FakeOrderRepository(
     }
 
     private fun usuarioDe(role: RolUsuario): String = when (role) {
-        RolUsuario.CLIENTE -> CLIENTE_ID
+        RolUsuario.CLIENTE -> clienteActual()
         RolUsuario.REPARTIDOR -> currentRepartidorId
         RolUsuario.RECEPCION -> "recepcion-demo"
         RolUsuario.COCINA -> "cocina-demo"
@@ -301,7 +309,7 @@ class FakeOrderRepository(
     private fun Pedido.comoLista(): Pedido = copy(detalles = emptyList(), historial = emptyList(), ultimoCambio = null)
 
     private fun Pedido.visibleFor(role: RolUsuario): Boolean = when (role) {
-        RolUsuario.CLIENTE -> clienteId == CLIENTE_ID
+        RolUsuario.CLIENTE -> clienteId == clienteActual()
         RolUsuario.RECEPCION -> estado == EstadoPedido.RECIBIDO
         RolUsuario.COCINA -> estado == EstadoPedido.CONFIRMADO || estado == EstadoPedido.EN_PREPARACION
         RolUsuario.REPARTIDOR -> estado == EstadoPedido.LISTO_ENTREGA ||
@@ -332,8 +340,11 @@ class FakeOrderRepository(
         EstadoPedido.LISTO_ENTREGA -> FakeActor("cocina-demo", "Cocina Demo", "cocina")
         EstadoPedido.EN_CAMINO,
         EstadoPedido.ENTREGADO -> FakeActor(currentRepartidorId, currentRepartidorName, "repartidor")
-        EstadoPedido.RECIBIDO -> FakeActor(CLIENTE_ID, CLIENTE_NAME, ROL_CLIENTE)
+        EstadoPedido.RECIBIDO -> FakeActor(clienteActual(), CLIENTE_NAME, ROL_CLIENTE)
     }
+
+    /** "" sin sesion: no coincide con ningun pedido. */
+    private fun clienteActual(): String = clienteActualId().orEmpty()
 
     private data class FakeActor(
         val userId: String,

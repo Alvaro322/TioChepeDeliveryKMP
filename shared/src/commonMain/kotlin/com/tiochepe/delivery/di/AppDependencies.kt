@@ -23,13 +23,17 @@ data class AppDependencies(
     val seguimientoRepository: SeguimientoRepository = FakeSeguimientoRepository()
 ) {
     companion object {
-        fun fake(): AppDependencies = AppDependencies(
-            authRepository = FakeAuthRepository(initialUserId = null),
-            userRepository = FakeUserRepository(),
-            productRepository = FakeProductRepository(),
-            orderRepository = FakeOrderRepository(),
-            direccionRepository = FakeDireccionRepository(),
-            seguimientoRepository = FakeSeguimientoRepository()
-        )
+        fun fake(): AppDependencies {
+            val authRepository = FakeAuthRepository(initialUserId = null)
+            return AppDependencies(
+                authRepository = authRepository,
+                userRepository = FakeUserRepository(),
+                productRepository = FakeProductRepository(),
+                // Cierre final: "Mis pedidos" y los pedidos nuevos usan el uid de la sesion fake.
+                orderRepository = FakeOrderRepository(clienteActualId = { authRepository.currentUserId.value }),
+                direccionRepository = FakeDireccionRepository(),
+                seguimientoRepository = FakeSeguimientoRepository()
+            )
+        }
     }
 }

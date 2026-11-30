@@ -4,6 +4,7 @@ import com.tiochepe.delivery.core.AppError
 import com.tiochepe.delivery.core.toUserMessage
 import com.tiochepe.delivery.data.fake.FakeData
 import com.tiochepe.delivery.data.fake.FakeFailureMode
+import com.tiochepe.delivery.data.fake.FakeAuthRepository
 import com.tiochepe.delivery.data.fake.FakeOrderRepository
 import com.tiochepe.delivery.data.fake.FakeProductRepository
 import com.tiochepe.delivery.domain.model.DetallePedido
@@ -16,6 +17,7 @@ import com.tiochepe.delivery.domain.usecase.CambiarEstadoPedidoUseCase
 import com.tiochepe.delivery.domain.usecase.CargarCatalogoUseCase
 import com.tiochepe.delivery.domain.usecase.ConfirmarPedidoUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarPedidosPorRolUseCase
+import com.tiochepe.delivery.domain.usecase.ObtenerUsuarioActualIdUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarPedidosRecepcionUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarPedidosAdminUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarResumenAdministradorUseCase
@@ -520,7 +522,9 @@ class StateHolderP2ATest {
             confirmarPedido = ConfirmarPedidoUseCase(orderRepository),
             consultarPedidos = ConsultarPedidosPorRolUseCase(orderRepository),
             scope = scope,
-            loadDelayMillis = loadDelayMillis
+            loadDelayMillis = loadDelayMillis,
+            // Sesion del cliente demo (cliente@demo.local).
+            obtenerUsuarioActualId = ObtenerUsuarioActualIdUseCase(FakeAuthRepository(initialUserId = "cliente-demo"))
         )
     }
 

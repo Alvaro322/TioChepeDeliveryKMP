@@ -15,6 +15,7 @@ import com.tiochepe.delivery.domain.usecase.CompletarPerfilUseCase
 import com.tiochepe.delivery.domain.usecase.ConfirmarPedidoUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarDireccionesUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarPedidosPorRolUseCase
+import com.tiochepe.delivery.domain.usecase.ObtenerUsuarioActualIdUseCase
 import com.tiochepe.delivery.domain.usecase.EliminarDireccionUseCase
 import com.tiochepe.delivery.domain.usecase.EnviarRecuperacionContrasenaUseCase
 import com.tiochepe.delivery.domain.usecase.GuardarDireccionUseCase
@@ -204,7 +205,8 @@ class M7PerfilTest {
             consultarPedidos = ConsultarPedidosPorRolUseCase(orders),
             consultarDirecciones = ConsultarDireccionesUseCase(auth, repo),
             scope = holderScope(),
-            loadDelayMillis = 0L
+            loadDelayMillis = 0L,
+            obtenerUsuarioActualId = ObtenerUsuarioActualIdUseCase(auth)
         )
 
         cliente.onEvent(ClienteScreenEvent.Load)

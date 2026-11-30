@@ -111,14 +111,15 @@ El archivo `firestore.rules` esta en la raiz del proyecto y `firebase.json` apun
 
 ## Trabajo futuro
 
-Quedaron fuera de esta entrega porque requieren el plan Blaze (pago por uso) de Firebase:
+Quedaron fuera de esta entrega (las dos primeras requieren el plan Blaze, pago por uso, de Firebase):
 
 - Validacion de totales con Cloud Functions: recalcular en el servidor precios, delivery y total del pedido contra `productos`, y hacer las transiciones de estado e historial como una sola operacion de confianza. Hoy `firestore.rules` valida tipos y la aritmetica por linea, pero no compara contra el precio real del producto.
 - Notificaciones push con FCM: avisar al cliente y al personal de cambios de estado aunque la app este cerrada (requiere Cloud Functions para enviarlas). Hoy solo hay avisos in-app mientras la pantalla esta abierta.
+- Optimizacion de rutas con varias entregas: ordenar las paradas cuando un repartidor lleva varios pedidos a la vez. Hoy cada pedido muestra su punto en el mapa y "Como llegar" abre la ruta a un solo destino.
 
 ## Seguimiento de pedidos
 
-Desde M1, en Android las bandejas de Recepcion, Cocina, Repartidor y "Mis pedidos" del cliente escuchan Firestore con `addSnapshotListener` (via `callbackFlow`) mientras la pantalla esta abierta; el listener se cierra al cambiar de modulo o cerrar sesion. Los avisos in-app se muestran cuando llega un pedido nuevo o cambia un estado. El catalogo, el panel admin y los reportes siguen con actualizacion al refrescar. No hay servicios en segundo plano, WorkManager ni push notifications.
+Desde M1, en Android las bandejas de Recepcion, Cocina, Repartidor y "Mis pedidos" del cliente escuchan Firestore con `addSnapshotListener` (via `callbackFlow`) mientras la pantalla esta abierta; el listener se cierra al cambiar de modulo o cerrar sesion. Los avisos in-app se muestran cuando llega un pedido nuevo o cambia un estado. El catalogo, el panel admin y los reportes siguen con actualizacion al refrescar. Desde M11B el unico servicio es el de seguimiento del repartidor: corre en primer plano, con notificacion visible, solo mientras tiene pedidos `en_camino`. No hay WorkManager, ubicacion en segundo plano ni push notifications.
 
 ## Instalacion Android
 

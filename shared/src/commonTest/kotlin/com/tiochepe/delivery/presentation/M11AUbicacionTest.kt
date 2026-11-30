@@ -3,6 +3,7 @@ package com.tiochepe.delivery.presentation
 import com.tiochepe.delivery.core.AppError
 import com.tiochepe.delivery.core.AppResult
 import com.tiochepe.delivery.data.fake.FakeData
+import com.tiochepe.delivery.data.fake.FakeAuthRepository
 import com.tiochepe.delivery.data.fake.FakeOrderRepository
 import com.tiochepe.delivery.data.fake.FakeProductRepository
 import com.tiochepe.delivery.domain.model.DetallePedido
@@ -18,6 +19,7 @@ import com.tiochepe.delivery.domain.usecase.CambiarCantidadCarritoUseCase
 import com.tiochepe.delivery.domain.usecase.CargarCatalogoUseCase
 import com.tiochepe.delivery.domain.usecase.ConfirmarPedidoUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarPedidosPorRolUseCase
+import com.tiochepe.delivery.domain.usecase.ObtenerUsuarioActualIdUseCase
 import com.tiochepe.delivery.domain.usecase.CrearPedidoLocalUseCase
 import com.tiochepe.delivery.domain.usecase.GenerarEnlaceRutaUseCase
 import com.tiochepe.delivery.domain.usecase.ObtenerDetallePedidoUseCase
@@ -323,7 +325,9 @@ class M11AUbicacionTest {
             confirmarPedido = ConfirmarPedidoUseCase(orders),
             consultarPedidos = ConsultarPedidosPorRolUseCase(orders),
             scope = holderScope(),
-            loadDelayMillis = 0L
+            loadDelayMillis = 0L,
+            // Sesion del cliente demo (cliente@demo.local).
+            obtenerUsuarioActualId = ObtenerUsuarioActualIdUseCase(FakeAuthRepository(initialUserId = "cliente-demo"))
         )
     }
 

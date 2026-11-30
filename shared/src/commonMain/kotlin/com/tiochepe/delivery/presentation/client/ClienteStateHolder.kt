@@ -15,6 +15,7 @@ import com.tiochepe.delivery.domain.usecase.CargarCatalogoUseCase
 import com.tiochepe.delivery.domain.usecase.ConfirmarPedidoUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarDireccionesUseCase
 import com.tiochepe.delivery.domain.usecase.ConsultarPedidosPorRolUseCase
+import com.tiochepe.delivery.domain.usecase.ObtenerUsuarioActualIdUseCase
 import com.tiochepe.delivery.domain.usecase.ValidarUbicacionUseCase
 import com.tiochepe.delivery.presentation.UiState
 import com.tiochepe.delivery.presentation.common.PedidoUi
@@ -51,7 +52,9 @@ class ClienteStateHolder(
     private val calcularTotal: CalcularTotalPedidoUseCase = CalcularTotalPedidoUseCase(),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
     private val loadDelayMillis: Long = 350L,
-    private val validarUbicacion: ValidarUbicacionUseCase = ValidarUbicacionUseCase()
+    private val validarUbicacion: ValidarUbicacionUseCase = ValidarUbicacionUseCase(),
+    /** Cierre final: el pedido se crea con el uid de la sesion (antes era el id fijo "cliente-demo"). */
+    private val obtenerUsuarioActualId: ObtenerUsuarioActualIdUseCase? = null
 ) {
     private val _state = MutableStateFlow(ClienteScreenState())
     val state: StateFlow<ClienteScreenState> = _state.asStateFlow()
@@ -311,6 +314,12 @@ class ClienteStateHolder(
             return
         }
 
+        val clienteId = obtenerUsuarioActualId?.invoke()
+        if (clienteId == null) {
+            scope.launch { showMessage(AppError.SessionExpired.toUserMessage()) }
+            return
+        }
+
         confirmationInProgress = true
         scope.launch {
             _state.update { it.copy(isBusy = true, isConfirming = true) }
@@ -319,7 +328,7 @@ class ClienteStateHolder(
             when (val result = safeResult {
                 confirmarPedido(
                     carrito = cart,
-                    clienteId = CLIENTE_ID,
+                    clienteId = clienteId,
                     solicitudId = requestId,
                     direccionEntrega = current.direccionEntrega,
                     referenciaEntrega = current.referenciaEntrega,
@@ -394,7 +403,6 @@ class ClienteStateHolder(
     }
 
     private companion object {
-        const val CLIENTE_ID = "cliente-demo"
         const val DELIVERY_CENTIMOS = 300L
         const val MAX_OBSERVATION_LENGTH = 160
     }

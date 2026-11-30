@@ -28,6 +28,7 @@ import com.tiochepe.delivery.domain.usecase.GuardarProductoUseCase
 import com.tiochepe.delivery.domain.usecase.IniciarSesionUseCase
 import com.tiochepe.delivery.domain.usecase.ObtenerDetallePedidoUseCase
 import com.tiochepe.delivery.domain.usecase.ObservarSeguimientoUseCase
+import com.tiochepe.delivery.domain.usecase.ObtenerUsuarioActualIdUseCase
 import com.tiochepe.delivery.domain.usecase.ObtenerPerfilActualUseCase
 import com.tiochepe.delivery.domain.usecase.RegistrarClienteUseCase
 import com.tiochepe.delivery.domain.usecase.RestaurarSesionUseCase
@@ -119,7 +120,8 @@ internal fun crearAppStateHolders(appDependencies: AppDependencies, scope: Corou
             confirmarPedido = ConfirmarPedidoUseCase(orderRepository, productRepository = productRepository),
             consultarPedidos = consultarPedidosPorRol,
             consultarDirecciones = consultarDirecciones,
-            scope = scope
+            scope = scope,
+            obtenerUsuarioActualId = ObtenerUsuarioActualIdUseCase(authRepository)
         ),
         perfil = PerfilStateHolder(
             actualizarPerfil = ActualizarPerfilUseCase(authRepository, userRepository),
